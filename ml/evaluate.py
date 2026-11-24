@@ -7,15 +7,15 @@ import json
 import math
 import subprocess
 import time
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Literal
 
-import numpy as np
 import pandas as pd
 
+from ml.baselines.median import MedianBaseline
 from ml.metrics import compute_metrics
+from ml.predictions import Predictor
 
 LOG_COLUMNS = [
     "exp_id",
@@ -44,17 +44,6 @@ LOG_COLUMNS = [
     "selected",
 ]
 DEFAULT_LOG = Path("experiments/experiment_log.csv")
-
-
-@dataclass
-class Predictions:
-    hours: np.ndarray
-    low: np.ndarray | None = None
-    high: np.ndarray | None = None
-
-
-class Predictor(Protocol):
-    def predict(self, df: pd.DataFrame) -> Predictions: ...
 
 
 def config_hash(config: dict) -> str:
@@ -163,8 +152,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    from ml.baselines.median import MedianBaseline
-
     args = build_parser().parse_args(argv)
     split = "test" if args.final else args.split
     train = load_split(args.data_dir, args.data_version, "train")
