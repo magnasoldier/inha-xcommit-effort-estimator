@@ -7,6 +7,7 @@ import pytest
 from data_pipeline.collect import collect, read_raw, to_labeled_record, to_unlabeled_record
 from data_pipeline.http import JiraClient
 from data_pipeline.privacy import hash_author, is_bot, load_salt
+from data_pipeline.raw_stats import stats, to_markdown
 from data_pipeline.sources import SourceConfig
 
 
@@ -235,3 +236,36 @@ def test_read_raw_dedups_keeping_last(tmp_path):
         handle.write(json.dumps({"issue_id": "demo:X-1", "title": "b"}) + "\n")
     records = list(read_raw(path))
     assert [record["title"] for record in records] == ["b", "z"]
+
+
+def test_raw_stats_counts(tmp_path):
+    def record(key: str, worklogs: list[tuple[str | None, int]]) -> dict:
+        return {
+            "issue_id": f"demo:{key}",
+            "worklogs": [
+                {"author_hash": "h", "author_bot_name": bot, "seconds": seconds} for bot, seconds in worklogs
+            ],
+        }
+
+    out = tmp_path / "raw" / "demo"
+    out.mkdir(parents=True)
+    records = [
+        record("X-1", [(None, 3600), (None, 1800)]),
+        record("X-2", [(None, 7200), ("githubbot", 3600)]),
+        record("X-3", [("githubbot", 3600)]),
+    ]
+    with gzip.open(out / "labeled.jsonl.gz", "wt", encoding="utf-8") as handle:
+        for item in records:
+            handle.write(json.dumps(item) + "\n")
+    rows = stats(tmp_path)
+    assert rows == [
+        {
+            "source": "demo",
+            "mode": "labeled",
+            "issues": 3,
+            "issues_with_human_time": 2,
+            "median_human_hours": 1.75,
+            "bot_worklog_share": 0.364,
+        }
+    ]
+    assert "| demo | labeled | 3 | 2 | 1.75 | 0.364 |" in to_markdown(rows)
