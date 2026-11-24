@@ -5,7 +5,7 @@ TORCH_INDEX ?= https://download.pytorch.org/whl/cpu
 CONFIG ?= configs/nn_v2_cnn.yaml
 MODEL_TAG ?= model-v1.0
 
-.PHONY: help setup lint format test train eval download-model demo
+.PHONY: help setup lint format test train eval download-model demo openapi dev-api
 
 .DEFAULT_GOAL := help
 
@@ -18,6 +18,8 @@ help:
 	@echo "make eval            evaluate a run: ARGS=..."
 	@echo "make download-model  download released model artifacts: MODEL_TAG=model-v1.0"
 	@echo "make demo            start the local demo server on port 8000"
+	@echo "make openapi         regenerate docs/openapi.json"
+	@echo "make dev-api         start the API with reload and dev CORS on port 8000"
 
 $(VENV)/bin/python:
 	@if [ -z "$(PYTHON)" ]; then echo "Python 3.11 or 3.12 is required"; exit 1; fi
@@ -50,3 +52,9 @@ download-model:
 
 demo:
 	$(PY) -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
+
+openapi:
+	$(PY) scripts/export_openapi.py
+
+dev-api:
+	XCOMMIT_DEV_CORS=1 $(PY) -m uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
