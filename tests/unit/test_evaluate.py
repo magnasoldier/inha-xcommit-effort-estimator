@@ -5,8 +5,9 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from ml import evaluate as evaluate_module
 from ml.baselines.median import MedianBaseline
-from ml.evaluate import LOG_COLUMNS, append_to_log, config_hash, evaluate, load_split, main
+from ml.evaluate import LOG_COLUMNS, append_to_log, config_hash, evaluate, git_sha, load_split, main
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -145,3 +146,11 @@ def test_main_final_reads_test_split(tmp_path: Path) -> None:
         main([*args, "--split", "test"])
     assert main([*args, "--final"]) == 0
     assert read_rows(log)[1][10] == "test"
+
+
+def test_git_sha_unknown_when_git_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    def raise_missing(*args: object, **kwargs: object) -> None:
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(evaluate_module.subprocess, "run", raise_missing)
+    assert git_sha() == "unknown"
