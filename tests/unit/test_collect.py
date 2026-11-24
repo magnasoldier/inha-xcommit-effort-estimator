@@ -1,9 +1,13 @@
+import gzip
 import hashlib
+import json
 
 import pytest
 
+from data_pipeline.collect import collect, read_raw, to_labeled_record, to_unlabeled_record
 from data_pipeline.http import JiraClient
 from data_pipeline.privacy import hash_author, is_bot, load_salt
+from data_pipeline.sources import SourceConfig
 
 
 class FakeResponse:
@@ -92,3 +96,142 @@ def test_load_salt_persists(tmp_path, monkeypatch):
     assert load_salt(tmp_path) == first
     monkeypatch.setenv("XCOMMIT_AUTHOR_SALT", "from-env")
     assert load_salt(tmp_path) == "from-env"
+
+
+SOURCE = SourceConfig("demo", "https://example.org", "project = X", "project = X AND a", 1000)
+
+
+def make_issue(index: int, worklog_total: int = 0, embedded: int = 0, author: dict | None = None) -> dict:
+    worklog_author = author or {"name": "alice", "key": "alice", "displayName": "Alice Smith"}
+    entries = [
+        {
+            "author": worklog_author,
+            "timeSpentSeconds": 3600,
+            "started": "2020-01-01T00:00:00.000+0000",
+            "comment": "work",
+            "id": str(n),
+        }
+        for n in range(embedded)
+    ]
+    return {
+        "key": f"X-{index}",
+        "fields": {
+            "summary": f"title {index}",
+            "description": "some description",
+            "issuetype": {"name": "Bug"},
+            "priority": {"name": "Major"},
+            "project": {"key": "X"},
+            "created": "2020-01-01T00:00:00.000+0000",
+            "resolutiondate": "2020-01-02T00:00:00.000+0000",
+            "resolution": {"name": "Fixed"},
+            "status": {"name": "Closed"},
+            "labels": ["l1"],
+            "components": [{"name": "core"}],
+            "issuelinks": [{}],
+            "subtasks": [],
+            "worklog": {"total": worklog_total, "maxResults": 20, "worklogs": entries},
+        },
+    }
+
+
+def search_session(total: int, extra_worklogs: list[dict] | None = None, worklog_total: int = 1):
+    def handler(url, params):
+        if url.endswith("/worklog"):
+            return FakeResponse(200, {"worklogs": extra_worklogs or []})
+        start = params["startAt"]
+        stop = min(start + params["maxResults"], total)
+        issues = [make_issue(i, worklog_total=worklog_total, embedded=1) for i in range(start, stop)]
+        return FakeResponse(200, {"total": total, "issues": issues})
+
+    return FakeSession(handler=handler)
+
+
+def count_lines(path) -> int:
+    with gzip.open(path, "rt", encoding="utf-8") as handle:
+        return sum(1 for _ in handle)
+
+
+def test_labeled_record_has_no_personal_data():
+    author = {"name": "alice", "key": "alice", "displayName": "Alice Smith", "emailAddress": "a@x.org"}
+    bot = {"name": "githubbot", "key": "githubbot", "displayName": "ASF GitHub Bot"}
+    human_issue = make_issue(1, worklog_total=1, embedded=1, author=author)
+    bot_issue = make_issue(2, worklog_total=1, embedded=1, author=bot)
+    worklogs = human_issue["fields"]["worklog"]["worklogs"] + bot_issue["fields"]["worklog"]["worklogs"]
+    record = to_labeled_record("demo", human_issue, worklogs, "salt")
+    serialized = json.dumps(record)
+    for forbidden in ("alice", "Alice Smith", "a@x.org"):
+        assert forbidden not in serialized
+    assert record["worklogs"][1]["author_bot_name"] == "githubbot"
+    assert record["worklogs"][0]["author_bot_name"] is None
+
+
+def test_collect_paginates_and_writes_all(tmp_path):
+    client, _ = make_client(search_session(250))
+    written = collect(client, SOURCE, "labeled", tmp_path, None)
+    out = tmp_path / "raw" / "demo"
+    checkpoint = json.loads((out / "labeled.checkpoint.json").read_text())
+    assert written == 250
+    assert count_lines(out / "labeled.jsonl.gz") == 250
+    assert checkpoint["done"] is True
+    assert checkpoint["start_at"] == 250
+
+
+def test_collect_resumes_from_checkpoint(tmp_path):
+    out = tmp_path / "raw" / "demo"
+    out.mkdir(parents=True)
+    (out / "labeled.checkpoint.json").write_text(
+        json.dumps({"start_at": 100, "total": 250, "done": False, "updated": "x"})
+    )
+    session = search_session(250)
+    client, _ = make_client(session)
+    collect(client, SOURCE, "labeled", tmp_path, None)
+    assert session.calls[0]["params"]["startAt"] == 100
+
+
+def test_collect_skips_completed(tmp_path):
+    session = search_session(50)
+    client, _ = make_client(session)
+    collect(client, SOURCE, "labeled", tmp_path, None)
+    calls_before = len(session.calls)
+    assert collect(client, SOURCE, "labeled", tmp_path, None) == 0
+    assert len(session.calls) == calls_before
+
+
+def test_collect_respects_limit(tmp_path):
+    client, _ = make_client(search_session(250))
+    assert collect(client, SOURCE, "labeled", tmp_path, 120) == 120
+    assert count_lines(tmp_path / "raw" / "demo" / "labeled.jsonl.gz") == 120
+
+
+def test_collect_fetches_extra_worklogs(tmp_path):
+    extra = [{"author": {"name": "bob"}, "timeSpentSeconds": 60, "started": "s", "comment": None}] * 25
+    session = search_session(1, extra_worklogs=extra, worklog_total=25)
+    client, _ = make_client(session)
+    collect(client, SOURCE, "labeled", tmp_path, None)
+    worklog_calls = [call for call in session.calls if call["url"].endswith("/worklog")]
+    assert len(worklog_calls) == 1
+    record = next(read_raw(tmp_path / "raw" / "demo" / "labeled.jsonl.gz"))
+    assert len(record["worklogs"]) == 25
+    assert record["worklog_total"] == 25
+
+
+def test_unlabeled_record_keys():
+    record = to_unlabeled_record("demo", make_issue(1))
+    assert set(record) == {"source", "issue_id", "title", "description", "issue_type"}
+
+
+def test_collect_unlabeled_writes_minimal_records(tmp_path):
+    client, _ = make_client(search_session(30))
+    collect(client, SOURCE, "unlabeled", tmp_path, None)
+    record = next(read_raw(tmp_path / "raw" / "demo" / "unlabeled.jsonl.gz"))
+    assert set(record) == {"source", "issue_id", "title", "description", "issue_type"}
+
+
+def test_read_raw_dedups_keeping_last(tmp_path):
+    path = tmp_path / "x.jsonl.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as handle:
+        handle.write(json.dumps({"issue_id": "demo:X-1", "title": "a"}) + "\n")
+        handle.write(json.dumps({"issue_id": "demo:X-2", "title": "z"}) + "\n")
+        handle.write(json.dumps({"issue_id": "demo:X-1", "title": "b"}) + "\n")
+    records = list(read_raw(path))
+    assert [record["title"] for record in records] == ["b", "z"]
