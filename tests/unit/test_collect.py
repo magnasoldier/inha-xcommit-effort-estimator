@@ -8,7 +8,7 @@ from data_pipeline.collect import collect, read_raw, to_labeled_record, to_unlab
 from data_pipeline.http import JiraClient
 from data_pipeline.privacy import hash_author, is_bot, load_salt
 from data_pipeline.raw_stats import stats, to_markdown
-from data_pipeline.sources import SourceConfig
+from data_pipeline.sources import SOURCES, SourceConfig
 
 
 class FakeResponse:
@@ -269,3 +269,7 @@ def test_raw_stats_counts(tmp_path):
         }
     ]
     assert "| demo | labeled | 3 | 2 | 1.75 | 0.364 |" in to_markdown(rows)
+
+
+def test_apache_labeled_query_excludes_bot_authors():
+    assert "worklogAuthor not in (githubbot, jira-bot)" in SOURCES["apache"].labeled_jql

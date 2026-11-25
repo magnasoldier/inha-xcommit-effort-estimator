@@ -69,7 +69,7 @@ SOURCES: dict[str, SourceConfig] = {
     "apache": SourceConfig(
         name="apache",
         base_url="https://issues.apache.org/jira",
-        labeled_jql=f"{BASE_FILTER} AND resolution = Fixed AND worklogAuthor not in (githubbot)",
+        labeled_jql=f"{BASE_FILTER} AND resolution = Fixed AND worklogAuthor not in (githubbot, jira-bot)",
         unlabeled_jql=(
             f"project in ({', '.join(APACHE_PROJECTS)}) AND resolution = Fixed AND description is not EMPTY"
         ),
