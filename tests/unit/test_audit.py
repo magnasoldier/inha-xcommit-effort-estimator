@@ -1,8 +1,10 @@
 import pytest
 
+from data_pipeline.audit.__main__ import main
 from data_pipeline.audit.review import render_issue, review
 from data_pipeline.audit.sampling import draw_sample, human_hours, n_loggers
 from data_pipeline.audit.store import AUDIT_COLUMNS, append_audit, load_audit, load_sample, save_sample
+from data_pipeline.audit.summary import summarize, to_markdown, wilson_interval
 
 
 def make_record(issue_id, source, hours, author="a1"):
@@ -193,3 +195,34 @@ def test_sample_roundtrip(tmp_path):
     path = tmp_path / "audit" / "sample.jsonl"
     save_sample(entries, path)
     assert load_sample(path) == entries
+
+
+def test_wilson_interval():
+    low, high = wilson_interval(20, 100)
+    assert low == pytest.approx(0.1334, abs=1e-3)
+    assert high == pytest.approx(0.2888, abs=1e-3)
+    assert wilson_interval(0, 0) == (0.0, 0.0)
+
+
+def test_summarize_noise_rate_and_all_row():
+    rows = [{"source": "apache", "verdict": "ok", "reason": ""} for _ in range(3)]
+    rows.append({"source": "apache", "verdict": "suspicious", "reason": "partial-log"})
+    rows.append({"source": "apache", "verdict": "wrong", "reason": "bot"})
+    summary = summarize(rows)
+    assert [row["source"] for row in summary] == ["apache", "all"]
+    apache = summary[0]
+    assert apache["n"] == 5
+    assert apache["noise_rate"] == 0.4
+    assert apache["reason_partial-log"] == 1
+    assert apache["reason_bot"] == 1
+    assert "apache" in to_markdown(summary)
+
+
+def test_sample_command_refuses_overwrite(tmp_path, capsys):
+    sample_path = tmp_path / "audit" / "sample.jsonl"
+    sample_path.parent.mkdir(parents=True)
+    sample_path.write_text("frozen\n")
+    assert main(["sample", "--data-dir", str(tmp_path)]) == 1
+    assert sample_path.read_text() == "frozen\n"
+    assert main(["sample", "--data-dir", str(tmp_path), "--force"]) == 0
+    assert sample_path.read_text() == ""
