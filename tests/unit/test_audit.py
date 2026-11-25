@@ -1,4 +1,8 @@
+import pytest
+
+from data_pipeline.audit.review import render_issue, review
 from data_pipeline.audit.sampling import draw_sample, human_hours, n_loggers
+from data_pipeline.audit.store import AUDIT_COLUMNS, append_audit, load_audit, load_sample, save_sample
 
 
 def make_record(issue_id, source, hours, author="a1"):
@@ -88,3 +92,104 @@ def test_shortfall_filled_from_other_tiers():
 def test_small_source_takes_all():
     records = [make_record(f"r-{i}", "apache", 1.0 + (i % 5)) for i in range(30)]
     assert len(draw_sample(records, per_source=100)) == 30
+
+
+def scripted(answers):
+    queue = iter(answers)
+    return lambda prompt: next(queue)
+
+
+def three_issue_setup():
+    records = [make_record(f"i-{n}", "apache", 1.0 + n) for n in range(3)]
+    records[0]["title"] = "first"
+    records[0]["description"] = "d" * 2000
+    sample = draw_sample(records)
+    return sample, {r["issue_id"]: r for r in records}
+
+
+def test_review_session_and_resume(tmp_path):
+    sample, by_id = three_issue_setup()
+    audit_path = tmp_path / "audit.csv"
+    written = review(
+        sample,
+        by_id,
+        audit_path,
+        "tester",
+        input_fn=scripted(["x", "o", "", "s", "9", "3", "late log", "q"]),
+        output_fn=lambda text: None,
+    )
+    assert written == 2
+    rows = load_audit(audit_path)
+    assert [r["verdict"] for r in rows] == ["ok", "suspicious"]
+    assert rows[0]["reason"] == ""
+    assert rows[1]["reason"] == "partial-log"
+    assert rows[1]["note"] == "late log"
+    assert rows[1]["auditor"] == "tester"
+    second = review(
+        sample,
+        by_id,
+        audit_path,
+        "tester",
+        input_fn=scripted(["w", "1", ""]),
+        output_fn=lambda text: None,
+    )
+    assert second == 1
+    rows = load_audit(audit_path)
+    assert [r["issue_id"] for r in rows] == [e["issue_id"] for e in sample]
+    assert rows[2]["reason"] == "bot"
+
+
+def test_review_skip_writes_nothing(tmp_path):
+    sample, by_id = three_issue_setup()
+    audit_path = tmp_path / "audit.csv"
+    written = review(
+        sample[:1],
+        by_id,
+        audit_path,
+        "tester",
+        input_fn=scripted(["k"]),
+        output_fn=lambda text: None,
+    )
+    assert written == 0
+    assert load_audit(audit_path) == []
+
+
+def test_render_issue_shows_worklogs_and_truncates():
+    record = make_record("i-1", "apache", 1.5)
+    record["title"] = "Fix bug"
+    record["description"] = "x" * 1600
+    record["worklogs"].append(
+        {
+            "author_hash": None,
+            "author_bot_name": "jenkins",
+            "seconds": 1800,
+            "started": "2024-03-04T10:00",
+            "comment": "auto",
+        }
+    )
+    entry = draw_sample([record])[0]
+    text = render_issue(record, entry)
+    assert "Fix bug" in text
+    assert "x" * 1500 + "…" in text
+    assert "BOT:jenkins  0.50 h  2024-03-04  auto" in text
+    assert "a1  1.50 h  2024-01-02" in text
+
+
+def test_append_audit_rejects_wrong_keys(tmp_path):
+    with pytest.raises(ValueError):
+        append_audit({"issue_id": "x"}, tmp_path / "audit.csv")
+
+
+def test_audit_header_written_once(tmp_path):
+    path = tmp_path / "audit.csv"
+    row = {column: "" for column in AUDIT_COLUMNS}
+    append_audit(row, path)
+    append_audit(row, path)
+    assert path.read_text().count("issue_id") == 1
+
+
+def test_sample_roundtrip(tmp_path):
+    entries = draw_sample(make_pool(per_tier=3), per_source=10)
+    path = tmp_path / "audit" / "sample.jsonl"
+    save_sample(entries, path)
+    assert load_sample(path) == entries
