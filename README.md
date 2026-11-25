@@ -22,7 +22,7 @@ public Jira issues ──► data pipeline ──► PyTorch model ──► Fas
 
 ## Quick start
 
-Requirements: Python 3.11, Node.js 20, `make`.
+Requirements: Python 3.11, Node.js 22, `make`.
 
 ```bash
 git clone https://github.com/magnasoldier/xcommit-effort-estimator.git
