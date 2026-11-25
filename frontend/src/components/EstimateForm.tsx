@@ -8,6 +8,7 @@ interface EstimateFormProps {
   onChange: (value: PredictRequest) => void;
   onSubmit: (value: PredictRequest) => void;
   loading: boolean;
+  serverErrors?: { title?: string; description?: string };
 }
 
 const TITLE_MAX = 200;
@@ -17,7 +18,7 @@ const DESCRIPTION_MAX = 20000;
 const fieldClass =
   "w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600";
 
-export default function EstimateForm({ value, onChange, onSubmit, loading }: EstimateFormProps) {
+export default function EstimateForm({ value, onChange, onSubmit, loading, serverErrors }: EstimateFormProps) {
   const [titleError, setTitleError] = useState<string | null>(null);
 
   function submit() {
@@ -42,6 +43,9 @@ export default function EstimateForm({ value, onChange, onSubmit, loading }: Est
     }
   }
 
+  const shownTitleError = titleError ?? serverErrors?.title ?? null;
+  const descriptionError = serverErrors?.description ?? null;
+
   return (
     <form onSubmit={handleSubmit} onKeyDown={handleKeyDown} className="space-y-4" noValidate>
       <div>
@@ -57,13 +61,13 @@ export default function EstimateForm({ value, onChange, onSubmit, loading }: Est
           maxLength={TITLE_MAX}
           value={value.title}
           onChange={(event) => onChange({ ...value, title: event.target.value })}
-          aria-invalid={titleError !== null}
-          aria-describedby={titleError ? "title-error" : undefined}
+          aria-invalid={shownTitleError !== null}
+          aria-describedby={shownTitleError ? "title-error" : undefined}
           className={fieldClass}
         />
-        {titleError && (
+        {shownTitleError && (
           <p id="title-error" role="alert" className="mt-1 text-sm text-red-700">
-            {titleError}
+            {shownTitleError}
           </p>
         )}
       </div>
@@ -81,8 +85,15 @@ export default function EstimateForm({ value, onChange, onSubmit, loading }: Est
           maxLength={DESCRIPTION_MAX}
           value={value.description}
           onChange={(event) => onChange({ ...value, description: event.target.value })}
+          aria-invalid={descriptionError !== null}
+          aria-describedby={descriptionError ? "description-error" : undefined}
           className={fieldClass}
         />
+        {descriptionError && (
+          <p id="description-error" role="alert" className="mt-1 text-sm text-red-700">
+            {descriptionError}
+          </p>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
