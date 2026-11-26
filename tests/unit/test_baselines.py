@@ -11,6 +11,8 @@ from ml.baselines.common import (
     text_of,
     to_target,
 )
+from ml.baselines.median import MedianBaseline
+from ml.baselines.tfidf_ridge import TfidfRidgeBaseline
 from ml.predictions import Predictions
 
 FILLER = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "theta", "kappa", "sigma", "omega"]
@@ -107,3 +109,37 @@ def test_grid_search_tie_takes_first(frame: pd.DataFrame) -> None:
     val = frame.head(10).assign(hours=5.0)
     best, _ = grid_search(lambda params: FakeModel(params["offset"]), {"offset": [4.0, 6.0]}, frame, val)
     assert best == {"offset": 4.0}
+
+
+def split_frame() -> tuple[pd.DataFrame, pd.DataFrame]:
+    full = make_frame(250, seed=0)
+    return full.iloc[:200].reset_index(drop=True), full.iloc[200:].reset_index(drop=True)
+
+
+def mae(model: object, df: pd.DataFrame) -> float:
+    return float(np.mean(np.abs(model.predict(df).hours - df["hours"].to_numpy())))
+
+
+def test_ridge_beats_median() -> None:
+    train, val = split_frame()
+    assert mae(TfidfRidgeBaseline(min_df=1).fit(train), val) < mae(MedianBaseline().fit(train), val)
+
+
+def test_ridge_predictions_within_bounds() -> None:
+    train, val = split_frame()
+    hours = TfidfRidgeBaseline(min_df=1).fit(train).predict(val).hours
+    assert hours.min() >= MIN_HOURS
+    assert hours.max() <= MAX_HOURS
+
+
+def test_ridge_deterministic() -> None:
+    train, val = split_frame()
+    first = TfidfRidgeBaseline(min_df=1, seed=3).fit(train).predict(val).hours
+    second = TfidfRidgeBaseline(min_df=1, seed=3).fit(train).predict(val).hours
+    assert np.array_equal(first, second)
+
+
+def test_ridge_params_counts_coefficients() -> None:
+    train, _ = split_frame()
+    model = TfidfRidgeBaseline(min_df=1).fit(train)
+    assert model.params == len(model.pipeline.named_steps["tfidf"].vocabulary_) + 1
