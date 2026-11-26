@@ -12,6 +12,7 @@ from ml.baselines.common import (
     to_target,
 )
 from ml.baselines.median import MedianBaseline
+from ml.baselines.tfidf_lgbm import TfidfLgbmBaseline
 from ml.baselines.tfidf_ridge import TfidfRidgeBaseline
 from ml.predictions import Predictions
 
@@ -143,3 +144,37 @@ def test_ridge_params_counts_coefficients() -> None:
     train, _ = split_frame()
     model = TfidfRidgeBaseline(min_df=1).fit(train)
     assert model.params == len(model.pipeline.named_steps["tfidf"].vocabulary_) + 1
+
+
+def lgbm(**overrides: object) -> TfidfLgbmBaseline:
+    settings: dict = {"n_estimators": 50, "svd_dim": 20, "min_df": 1}
+    settings.update(overrides)
+    return TfidfLgbmBaseline(**settings)
+
+
+def test_lgbm_beats_median() -> None:
+    train, val = split_frame()
+    assert mae(lgbm().fit(train), val) < mae(MedianBaseline().fit(train), val)
+
+
+def test_lgbm_deterministic() -> None:
+    train, val = split_frame()
+    first = lgbm(seed=5).fit(train).predict(val).hours
+    second = lgbm(seed=5).fit(train).predict(val).hours
+    assert np.array_equal(first, second)
+
+
+def test_lgbm_predictions_within_bounds() -> None:
+    train, val = split_frame()
+    hours = lgbm().fit(train).predict(val).hours
+    assert hours.min() >= MIN_HOURS
+    assert hours.max() <= MAX_HOURS
+
+
+def test_lgbm_handles_vocabulary_smaller_than_svd_dim() -> None:
+    train, val = split_frame()
+    model = lgbm(svd_dim=500).fit(train)
+    assert model.svd is not None
+    assert model.svd.n_components < 500
+    assert len(model.predict(val).hours) == len(val)
+    assert model.params > 0
