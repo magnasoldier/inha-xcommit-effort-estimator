@@ -17,7 +17,8 @@ MAX_HOURS = 80.0
 MIN_DESCRIPTION_WORDS = 5
 MIN_LETTERS_FOR_LANGUAGE_CHECK = 20
 MIN_ASCII_LETTER_SHARE = 0.9
-MIN_STOPWORD_HITS = 2
+MIN_TOKENS_FOR_STOPWORD_CHECK = 15
+MIN_STOPWORD_HITS = 1
 DROPPED_EXAMPLES_PER_STEP = 3
 EXAMPLE_MARKERS = ("[STACK_TRACE]", "[CODE_BLOCK]", "[URL]", "[PATH]", "[VER]")
 EXAMPLE_TEXT_CHARS = 300
@@ -66,8 +67,12 @@ def is_probably_english(text: str) -> bool:
     if len(letters) < MIN_LETTERS_FOR_LANGUAGE_CHECK:
         return True
     ascii_share = sum(char.isascii() for char in letters) / len(letters)
-    stopword_hits = sum(token in ENGLISH_STOPWORDS for token in text.lower().split())
-    return ascii_share >= MIN_ASCII_LETTER_SHARE and stopword_hits >= MIN_STOPWORD_HITS
+    if ascii_share < MIN_ASCII_LETTER_SHARE:
+        return False
+    tokens = text.lower().split()
+    if len(tokens) < MIN_TOKENS_FOR_STOPWORD_CHECK:
+        return True
+    return sum(token in ENGLISH_STOPWORDS for token in tokens) >= MIN_STOPWORD_HITS
 
 
 def to_row(record: dict) -> Row:

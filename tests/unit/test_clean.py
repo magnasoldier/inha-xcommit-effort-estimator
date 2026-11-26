@@ -123,8 +123,15 @@ def test_mostly_markers_are_too_short_to_judge():
     assert is_probably_english("[CODE_BLOCK] [STACK_TRACE]")
 
 
-def test_ascii_text_without_stopwords_is_not_english():
-    assert not is_probably_english("Lorem ipsum dolor sit amet consectetur adipiscing elit")
+def test_short_ascii_technical_text_is_english():
+    assert is_probably_english("Implement set(double alpha, Matrix B) for dense matrices")
+
+
+def test_long_latin_text_without_english_stopwords_is_not_english():
+    assert not is_probably_english(
+        "Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod "
+        "tempor incididunt ut labore et dolore magna aliqua"
+    )
 
 
 def test_text_examples_returns_present_markers_only():
