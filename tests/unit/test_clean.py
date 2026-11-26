@@ -1,11 +1,14 @@
+import pandas as pd
 import pytest
 
 from data_pipeline.clean import (
     FILTERS,
+    funnel_markdown,
     human_hours,
     human_worklogs,
     is_probably_english,
     run_cleaning,
+    text_examples,
     to_row,
 )
 
@@ -122,3 +125,26 @@ def test_mostly_markers_are_too_short_to_judge():
 
 def test_ascii_text_without_stopwords_is_not_english():
     assert not is_probably_english("Lorem ipsum dolor sit amet consectetur adipiscing elit")
+
+
+def test_text_examples_returns_present_markers_only():
+    frame = pd.DataFrame(
+        [
+            {"issue_id": "a:1", "description": "plain words only here"},
+            {"issue_id": "a:2", "description": "see https://example.com/x for details"},
+            {"issue_id": "a:3", "description": "{code}\nfoo()\n{code} broken"},
+        ]
+    )
+    examples = text_examples(frame)
+    assert [example["marker"] for example in examples] == ["[CODE_BLOCK]", "[URL]"]
+    by_marker = {example["marker"]: example for example in examples}
+    assert by_marker["[URL]"]["issue_id"] == "a:2"
+    assert "[URL]" in by_marker["[URL]"]["normalized"]
+    assert "[URL]" in by_marker["[URL]"]["tokens"]
+
+
+def test_funnel_markdown_has_row_per_step():
+    _, steps, _ = run_cleaning([record("mariadb:X-1"), record("apache:Y-1")])
+    lines = funnel_markdown(steps).splitlines()
+    assert len(lines) == 2 + len(steps)
+    assert lines[2].endswith("| 100.0 |")

@@ -1,11 +1,15 @@
+import argparse
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
+from pathlib import Path
 
 import pandas as pd
 
+from data_pipeline.collect import read_raw
 from xcommit_core.enums import canonical_issue_type, canonical_priority
 from xcommit_core.text import normalize_text
+from xcommit_core.tokenizer import preprocess
 
 KEPT_RESOLUTIONS = frozenset({"Fixed", "Done"})
 MIN_HOURS = 0.25
@@ -15,6 +19,12 @@ MIN_LETTERS_FOR_LANGUAGE_CHECK = 20
 MIN_ASCII_LETTER_SHARE = 0.9
 MIN_STOPWORD_HITS = 2
 DROPPED_EXAMPLES_PER_STEP = 3
+EXAMPLE_MARKERS = ("[STACK_TRACE]", "[CODE_BLOCK]", "[URL]", "[PATH]", "[VER]")
+EXAMPLE_TEXT_CHARS = 300
+EXAMPLE_TOKENS = 25
+FUNNEL_SOURCES = ("mariadb", "atlassian", "apache")
+TIER_EDGES = (2, 4, 8, 24)
+TIER_NAMES = ("XS", "S", "M", "L", "XL")
 ENGLISH_STOPWORDS = frozenset(
     {
         "the",
@@ -124,3 +134,105 @@ def run_cleaning(
         rows = kept
         steps.append(funnel_step(name, rows))
     return pd.DataFrame(rows), steps, dropped_examples
+
+
+def funnel_markdown(steps: list[FunnelStep]) -> str:
+    header = ["step", *FUNNEL_SOURCES, "total", "kept % of collected"]
+    lines = ["| " + " | ".join(header) + " |", "|" + " --- |" * len(header)]
+    collected = steps[0].total
+    for step in steps:
+        counts = [str(step.counts.get(source, 0)) for source in FUNNEL_SOURCES]
+        share = f"{100 * step.total / collected:.1f}" if collected else "0.0"
+        lines.append("| " + " | ".join([step.name, *counts, str(step.total), share]) + " |")
+    return "\n".join(lines)
+
+
+def tier_of(hours: float) -> str:
+    for edge, name in zip(TIER_EDGES, TIER_NAMES, strict=False):
+        if hours < edge:
+            return name
+    return TIER_NAMES[-1]
+
+
+def hours_summary_markdown(frame: pd.DataFrame) -> str:
+    header = ["source", "n", "median h", "mean h", *[f"{name} %" for name in TIER_NAMES]]
+    lines = ["| " + " | ".join(header) + " |", "|" + " --- |" * len(header)]
+    for source, group in frame.groupby("source", sort=True):
+        tiers = group["hours"].map(tier_of)
+        shares = [f"{100 * (tiers == name).mean():.1f}" for name in TIER_NAMES]
+        cells = [str(source), str(len(group)), f"{group['hours'].median():.2f}"]
+        cells += [f"{group['hours'].mean():.2f}", *shares]
+        lines.append("| " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+def text_examples(frame: pd.DataFrame) -> list[dict]:
+    examples = []
+    normalized = [normalize_text(text) for text in frame["description"]]
+    for marker in EXAMPLE_MARKERS:
+        for position, text in enumerate(normalized):
+            if marker in text:
+                row = frame.iloc[position]
+                raw = row["description"]
+                examples.append(
+                    {
+                        "marker": marker,
+                        "issue_id": row["issue_id"],
+                        "raw": raw[:EXAMPLE_TEXT_CHARS],
+                        "normalized": text[:EXAMPLE_TEXT_CHARS],
+                        "tokens": preprocess(raw)[:EXAMPLE_TOKENS],
+                    }
+                )
+                break
+    return examples
+
+
+def read_all_labeled(data_dir: Path) -> Iterator[dict]:
+    for path in sorted((data_dir / "raw").glob("*/labeled.jsonl.gz")):
+        yield from read_raw(path)
+
+
+def format_dropped(dropped: dict[str, list[dict]]) -> str:
+    lines = []
+    for name, rows in dropped.items():
+        lines.append(f"{name}:")
+        lines.extend(
+            f"  {row['issue_id']} hours={row['hours']} resolution={row['resolution']} "
+            f"type={row['raw_issue_type']}"
+            for row in rows
+        )
+    return "\n".join(lines)
+
+
+def format_examples(examples: list[dict]) -> str:
+    blocks = []
+    for example in examples:
+        blocks.append(
+            f"[{example['marker']}] {example['issue_id']}\n"
+            f"raw: {example['raw']!r}\n"
+            f"normalized: {example['normalized']!r}\n"
+            f"tokens: {example['tokens']}"
+        )
+    return "\n\n".join(blocks)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="data_pipeline.clean")
+    parser.add_argument("--data-dir", type=Path, default=Path("data"))
+    args = parser.parse_args(argv)
+    frame, steps, dropped = run_cleaning(read_all_labeled(args.data_dir))
+    output = args.data_dir / "interim" / "clean.parquet"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    frame.to_parquet(output, index=False)
+    print(funnel_markdown(steps))
+    print()
+    print(hours_summary_markdown(frame))
+    print()
+    print(format_dropped(dropped))
+    print()
+    print(format_examples(text_examples(frame)))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
