@@ -1,3 +1,6 @@
+import csv
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -14,6 +17,7 @@ from ml.baselines.common import (
 from ml.baselines.median import MedianBaseline
 from ml.baselines.tfidf_lgbm import TfidfLgbmBaseline
 from ml.baselines.tfidf_ridge import TfidfRidgeBaseline
+from ml.evaluate import main
 from ml.predictions import Predictions
 
 FILLER = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "theta", "kappa", "sigma", "omega"]
@@ -178,3 +182,36 @@ def test_lgbm_handles_vocabulary_smaller_than_svd_dim() -> None:
     assert model.svd.n_components < 500
     assert len(model.predict(val).hours) == len(val)
     assert model.params > 0
+
+
+def write_splits(root: Path, *, with_test: bool = False) -> Path:
+    folder = root / "data" / "processed" / "v2"
+    folder.mkdir(parents=True)
+    full = make_frame(300, seed=1)
+    full.iloc[:200].to_parquet(folder / "train.parquet")
+    full.iloc[200:250].to_parquet(folder / "val.parquet")
+    if with_test:
+        full.iloc[250:].to_parquet(folder / "test.parquet")
+    return root / "data"
+
+
+def test_main_tfidf_ridge_appends_one_row(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    data_dir = write_splits(tmp_path)
+    log = tmp_path / "log.csv"
+    code = main(["--baseline", "tfidf_ridge", "--data-dir", str(data_dir), "--log", str(log)])
+    assert code == 0
+    assert capsys.readouterr().out.count("grid ") == 4
+    with log.open(newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == 1
+    assert rows[0]["exp_id"] == "2"
+    assert rows[0]["model"] == "tfidf_ridge"
+    assert rows[0]["split"] == "val"
+
+
+def test_main_tfidf_ridge_test_needs_final(tmp_path: Path) -> None:
+    data_dir = write_splits(tmp_path, with_test=True)
+    args = ["--baseline", "tfidf_ridge", "--data-dir", str(data_dir), "--log", str(tmp_path / "log.csv")]
+    with pytest.raises(PermissionError):
+        main([*args, "--split", "test"])
+    assert main([*args, "--final"]) == 0

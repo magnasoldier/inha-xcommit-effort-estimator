@@ -7,12 +7,14 @@ import json
 import math
 import subprocess
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import pandas as pd
 
+from ml.baselines.common import grid_search
 from ml.baselines.median import MedianBaseline
 from ml.metrics import compute_metrics
 from ml.predictions import Predictor
@@ -140,24 +142,39 @@ def evaluate(
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ml.evaluate")
-    parser.add_argument("--baseline", choices=["median"], required=True)
+    parser.add_argument("--baseline", choices=["median", "tfidf_ridge", "tfidf_lgbm"], required=True)
     parser.add_argument("--data-version", default="v2")
     parser.add_argument("--split", choices=["train", "val", "test"], default="val")
     parser.add_argument("--final", action="store_true")
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     parser.add_argument("--log", type=Path, default=DEFAULT_LOG)
     parser.add_argument("--member", default="Miraxmetov Timur")
-    parser.add_argument("--exp-id", default="1")
+    parser.add_argument("--exp-id", default=None)
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    split = "test" if args.final else args.split
-    train = load_split(args.data_dir, args.data_version, "train")
-    target = load_split(args.data_dir, args.data_version, split, final=args.final)
+DEFAULT_EXP_IDS = {"median": "1", "tfidf_ridge": "2", "tfidf_lgbm": "3"}
+WHAT_CHANGED = {
+    "tfidf_ridge": "TF-IDF 1-2 gram + Ridge, basic cleaning",
+    "tfidf_lgbm": "shared tokenizer TF-IDF + SVD 300 + metadata + LightGBM",
+}
+BASELINE_SEED = 42
+SUMMARY_KEYS = ["mae_h", "mdae_h", "rmse_h", "mae_log", "spearman", "tier_f1", "tier_acc", "cpu_ms"]
+
+
+def _tfidf_spec(name: str) -> tuple[Callable[[dict], Any], dict[str, list]]:
+    if name == "tfidf_ridge":
+        from ml.baselines.tfidf_ridge import RIDGE_GRID, TfidfRidgeBaseline
+
+        return lambda params: TfidfRidgeBaseline(seed=BASELINE_SEED, **params), RIDGE_GRID
+    from ml.baselines.tfidf_lgbm import LGBM_GRID, TfidfLgbmBaseline
+
+    return lambda params: TfidfLgbmBaseline(seed=BASELINE_SEED, **params), LGBM_GRID
+
+
+def _run_median(args: argparse.Namespace, train: pd.DataFrame, target: pd.DataFrame, split: str) -> dict:
     baseline = MedianBaseline().fit(train)
-    row = evaluate(
+    return evaluate(
         baseline,
         target,
         exp_id=args.exp_id,
@@ -172,8 +189,43 @@ def main(argv: list[str] | None = None) -> int:
         params=baseline.params,
         log_path=args.log,
     )
-    keys = ["mae_h", "mdae_h", "rmse_h", "mae_log", "spearman", "tier_f1", "tier_acc", "cpu_ms"]
-    print(" ".join(f"{key}={_format_value(row[key])}" for key in keys))
+
+
+def _run_tfidf(args: argparse.Namespace, train: pd.DataFrame, target: pd.DataFrame, split: str) -> dict:
+    factory, grid = _tfidf_spec(args.baseline)
+    validation = target if split == "val" else load_split(args.data_dir, args.data_version, "val")
+    best, results = grid_search(factory, grid, train, validation)
+    for result in results:
+        print(f"grid {result['params']} val_mae={result['val_mae']:.4f}")
+    print(f"best {best}")
+    model = factory(best).fit(train)
+    return evaluate(
+        model,
+        target,
+        exp_id=args.exp_id,
+        run_id=f"{args.baseline}-{args.data_version}-{split}",
+        member=args.member,
+        model=args.baseline,
+        what_changed=WHAT_CHANGED[args.baseline],
+        data_version=args.data_version,
+        config={"baseline": args.baseline, **best},
+        seed=BASELINE_SEED,
+        split=split,
+        params=model.params,
+        log_path=args.log,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.exp_id is None:
+        args.exp_id = DEFAULT_EXP_IDS[args.baseline]
+    split = "test" if args.final else args.split
+    train = load_split(args.data_dir, args.data_version, "train")
+    target = load_split(args.data_dir, args.data_version, split, final=args.final)
+    run = _run_median if args.baseline == "median" else _run_tfidf
+    row = run(args, train, target, split)
+    print(" ".join(f"{key}={_format_value(row[key])}" for key in SUMMARY_KEYS))
     return 0
 
 
