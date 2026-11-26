@@ -1,0 +1,16 @@
+name: nn_v1
+model: nn_v1
+data_version: v2
+embed_dim: 128
+hidden_dim: 256
+dropout: 0.2
+lr: 0.002
+weight_decay: 0.0001
+batch_size: 64
+max_epochs: 40
+patience: 5
+grad_clip: 1.0
+min_freq: 3
+max_vocab: 30000
+loss: mse_hours
+seed: 42

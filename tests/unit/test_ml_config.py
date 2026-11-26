@@ -1,0 +1,56 @@
+from pathlib import Path
+
+import pytest
+import torch
+
+from ml.config import TrainConfig, load_config
+from ml.seed import pick_device, set_seed
+
+CONFIG_PATH = Path(__file__).resolve().parents[2] / "configs" / "nn_v1.yaml"
+
+
+def test_load_nn_v1_config():
+    config = load_config(CONFIG_PATH)
+    assert config.name == "nn_v1"
+    assert config.embed_dim == 128
+    assert config.loss == "mse_hours"
+
+
+def test_unknown_key_rejected():
+    with pytest.raises(ValueError, match="bogus_key"):
+        TrainConfig.from_dict({"name": "x", "bogus_key": 1})
+
+
+def test_unknown_model_rejected():
+    with pytest.raises(ValueError):
+        TrainConfig.from_dict({"name": "x", "model": "transformer"})
+
+
+def test_unknown_loss_rejected():
+    with pytest.raises(ValueError):
+        TrainConfig.from_dict({"name": "x", "loss": "l1"})
+
+
+def test_round_trip():
+    config = TrainConfig(name="x", embed_dim=64, seed=7)
+    assert TrainConfig.from_dict(config.to_dict()) == config
+
+
+def test_pick_device_cpu():
+    assert pick_device("cpu") == torch.device("cpu")
+
+
+def test_pick_device_auto_returns_device():
+    assert isinstance(pick_device("auto"), torch.device)
+
+
+def test_pick_device_unknown():
+    with pytest.raises(ValueError):
+        pick_device("bogus")
+
+
+def test_set_seed_reproducible():
+    set_seed(3)
+    first = torch.rand(4)
+    set_seed(3)
+    assert torch.equal(first, torch.rand(4))
