@@ -1,1 +1,7 @@
 exp_id,run_id,date,member,model,what_changed,data_version,config_hash,git_sha,seed,split,mae_h,mdae_h,rmse_h,mae_log,spearman,tier_f1,tier_acc,coverage80,width80,params,size_mb,cpu_ms,selected
+1,median-v2-val,2026-12-02,Miraxmetov Timur,median,constant train median baseline,v2,adfe587c2cde,40d955e,0,val,7.2718,3.0000,14.2794,0.8210,,0.0638,0.1897,,,1,0.0000,0.0000,False
+2,tfidf_ridge-v2-val,2026-12-02,Miraxmetov Timur,tfidf_ridge,"TF-IDF 1-2 gram + Ridge, basic cleaning",v2,185f50232910,40d955e,42,val,6.8325,2.9002,13.2809,0.7464,0.4008,0.1997,0.2526,,,50001,0.0000,0.1265,False
+3,tfidf_lgbm-v2-val,2026-12-02,Miraxmetov Timur,tfidf_lgbm,shared tokenizer TF-IDF + SVD 300 + metadata + LightGBM,v2,06c39fcc700f,40d955e,42,val,6.8692,2.8869,13.2504,0.7511,0.3699,0.2053,0.2519,,,15031500,0.0000,1.2210,False
+1,median-v2-test,2026-12-02,Miraxmetov Timur,median,constant train median baseline,v2,adfe587c2cde,40d955e,0,test,6.9971,3.0000,13.4518,0.8155,,0.0638,0.1897,,,1,0.0000,0.0000,False
+2,tfidf_ridge-v2-test,2026-12-02,Miraxmetov Timur,tfidf_ridge,"TF-IDF 1-2 gram + Ridge, basic cleaning",v2,185f50232910,40d955e,42,test,6.5293,2.8904,12.4250,0.7372,0.4016,0.2019,0.2524,,,50001,0.0000,0.1340,False
+3,tfidf_lgbm-v2-test,2026-12-02,Miraxmetov Timur,tfidf_lgbm,shared tokenizer TF-IDF + SVD 300 + metadata + LightGBM,v2,06c39fcc700f,40d955e,42,test,6.4832,2.8789,12.2530,0.7325,0.4012,0.2183,0.2682,,,15031500,0.0000,1.5217,False
