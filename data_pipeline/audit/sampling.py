@@ -4,7 +4,7 @@ from collections import defaultdict
 
 import numpy as np
 
-from ml.metrics import TIERS, tier_from_hours
+from xcommit_core.tiers import TIERS, tier_from_hours
 
 MIN_HOURS = 0.25
 MAX_HOURS = 80.0
@@ -24,7 +24,7 @@ def n_loggers(record: dict) -> int:
 
 
 def _tier_of(hours: float) -> str:
-    return str(tier_from_hours(np.array([hours]))[0])
+    return tier_from_hours(hours)
 
 
 def _entry(record: dict, hours: float, tier: str) -> dict:
