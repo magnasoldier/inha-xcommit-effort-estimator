@@ -9,6 +9,7 @@ import pandas as pd
 from data_pipeline.collect import read_raw
 from xcommit_core.enums import canonical_issue_type, canonical_priority
 from xcommit_core.text import normalize_text
+from xcommit_core.tiers import TIERS, tiers_from_hours
 from xcommit_core.tokenizer import preprocess
 
 KEPT_RESOLUTIONS = frozenset({"Fixed", "Done"})
@@ -24,8 +25,6 @@ EXAMPLE_MARKERS = ("[STACK_TRACE]", "[CODE_BLOCK]", "[URL]", "[PATH]", "[VER]")
 EXAMPLE_TEXT_CHARS = 300
 EXAMPLE_TOKENS = 25
 FUNNEL_SOURCES = ("mariadb", "atlassian", "apache")
-TIER_EDGES = (2, 4, 8, 24)
-TIER_NAMES = ("XS", "S", "M", "L", "XL")
 ENGLISH_STOPWORDS = frozenset(
     {
         "the",
@@ -152,19 +151,12 @@ def funnel_markdown(steps: list[FunnelStep]) -> str:
     return "\n".join(lines)
 
 
-def tier_of(hours: float) -> str:
-    for edge, name in zip(TIER_EDGES, TIER_NAMES, strict=False):
-        if hours < edge:
-            return name
-    return TIER_NAMES[-1]
-
-
 def hours_summary_markdown(frame: pd.DataFrame) -> str:
-    header = ["source", "n", "median h", "mean h", *[f"{name} %" for name in TIER_NAMES]]
+    header = ["source", "n", "median h", "mean h", *[f"{name} %" for name in TIERS]]
     lines = ["| " + " | ".join(header) + " |", "|" + " --- |" * len(header)]
     for source, group in frame.groupby("source", sort=True):
-        tiers = group["hours"].map(tier_of)
-        shares = [f"{100 * (tiers == name).mean():.1f}" for name in TIER_NAMES]
+        tiers = tiers_from_hours(group["hours"].to_numpy())
+        shares = [f"{100 * (tiers == name).mean():.1f}" for name in TIERS]
         cells = [str(source), str(len(group)), f"{group['hours'].median():.2f}"]
         cells += [f"{group['hours'].mean():.2f}", *shares]
         lines.append("| " + " | ".join(cells) + " |")
