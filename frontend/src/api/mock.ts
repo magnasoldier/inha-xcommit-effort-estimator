@@ -144,7 +144,7 @@ export const MOCK_MODEL_INFO: ModelInfo = {
     experimentRow({ exp_id: "3", model: "tfidf_lgbm", split: "val", seed: "42", mae_h: 6.8692, tier_f1: 0.2053 }),
     experimentRow({ exp_id: "3", model: "tfidf_lgbm", split: "test", seed: "42", mae_h: 6.4832 }),
     ...NN_SEEDS.map((nn) =>
-      experimentRow({ exp_id: "4", model: "nn_v1", split: "val", selected: nn.seed === "13", ...nn }),
+      experimentRow({ exp_id: "4", model: "nn_v1", split: "val", ...nn }),
     ),
   ],
 };
