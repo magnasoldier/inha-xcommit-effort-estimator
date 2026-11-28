@@ -1,0 +1,46 @@
+import type { ExperimentSummary } from "../lib/experiments";
+
+interface Props {
+  summaries: ExperimentSummary[];
+  currentModel: string;
+}
+
+export default function MaeChart({ summaries, currentModel }: Props) {
+  const maxMae = Math.max(...summaries.map((summary) => summary.maeMean ?? 0), 1);
+  return (
+    <section aria-labelledby="mae-chart-heading" className="rounded-lg border border-slate-200 bg-white p-5">
+      <h2 id="mae-chart-heading" className="text-lg font-semibold">
+        Validation MAE by experiment
+      </h2>
+      <p className="mt-1 text-sm text-slate-600">
+        Mean absolute error in hours on the validation split (mean over seeds). Lower is better.
+      </p>
+      <ul className="mt-4 space-y-2">
+        {summaries.map((summary) => {
+          const mae = summary.maeMean ?? 0;
+          const isCurrent = summary.model === currentModel;
+          const label = `Exp ${summary.expId} ${summary.model}`;
+          return (
+            <li key={`${summary.expId}-${summary.model}-${summary.dataVersion}`} className="flex items-center gap-3 text-sm">
+              <span className="w-32 shrink-0 truncate font-mono text-xs sm:w-44" title={label}>
+                {label}
+              </span>
+              <div
+                role="img"
+                aria-label={`${label}: ${mae.toFixed(2)} hours`}
+                className="h-5 flex-1 rounded bg-slate-100"
+              >
+                <div
+                  className={`h-5 rounded ${isCurrent ? "bg-blue-600" : "bg-slate-400"}`}
+                  style={{ width: `${(mae / maxMae) * 100}%` }}
+                />
+              </div>
+              <span className="w-16 shrink-0 text-right font-medium tabular-nums">{mae.toFixed(2)} h</span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-3 text-xs text-slate-600">The current model is drawn in blue.</p>
+    </section>
+  );
+}
