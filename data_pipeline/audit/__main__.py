@@ -10,7 +10,7 @@ from data_pipeline.audit.sampling import SAMPLE_SEED, draw_sample
 from data_pipeline.audit.store import load_audit, load_sample, save_sample
 from data_pipeline.audit.summary import summarize, to_markdown
 from data_pipeline.collect import read_raw
-from ml.metrics import TIERS
+from xcommit_core.tiers import TIERS
 
 
 def _load_records(data_dir: Path) -> list[dict]:

@@ -15,14 +15,14 @@ public Jira issues ──► data pipeline ──► PyTorch model ──► Fas
 
 - **Data.** Collected by the team from public Jira trackers (MariaDB, Atlassian, Apache). The label is the work time
   that engineers actually logged on each issue; automated bot entries are removed. A small set of our own team tasks
-  with recorded hours is used as an extra evaluation set.
+  with recorded hours is planned as an extra evaluation set.
 - **Model.** Own tokenizer and vocabulary, multi-input neural network (title, description, metadata) built and trained
   from scratch in PyTorch. Predicts `log(1 + hours)`; the range comes from calibrated validation errors.
 - **App.** FastAPI loads the saved model once and serves both the API and the web UI. Runs locally on CPU, no internet needed.
 
 ## Quick start
 
-Requirements: Python 3.11, Node.js 22, `make`.
+Requirements: Python 3.11 or 3.12, Node.js 22, `make`. On macOS, LightGBM needs OpenMP: `brew install libomp`.
 
 ```bash
 git clone https://github.com/magnasoldier/xcommit-effort-estimator.git
@@ -31,6 +31,15 @@ make setup            # Python env + frontend build
 make download-model   # fetches the released model and checks its checksum
 make demo             # open http://localhost:8000
 ```
+
+## Rebuild the data
+
+```bash
+python -m data_pipeline.build --version v2
+python -m data_pipeline.build --version v1_raw
+```
+
+The test set is locked by `data/splits/test_ids.txt`; a rebuild must reproduce exactly those ids.
 
 ## Results
 
@@ -53,7 +62,7 @@ Full comparison and analysis: [docs/experiments.md](docs/experiments.md).
 | `ml/` | baselines, models, training, evaluation |
 | `backend/` | FastAPI inference service |
 | `frontend/` | React + Vite + Tailwind UI |
-| `tests/` | unit, API and train/serve consistency tests |
+| `tests/` | unit tests |
 | `docs/` | data report, experiments, reused components |
 
 Reproducing data collection and training: see [docs/data_report.md](docs/data_report.md) and
