@@ -1,5 +1,5 @@
 import { tierFromHours } from "../lib/tiers";
-import type { ExamplePreset, IssueType, PredictRequest, PredictResponse, Priority } from "./types";
+import type { ExamplePreset, ExperimentRow, IssueType, ModelInfo, PredictRequest, PredictResponse, Priority } from "./types";
 
 export const MOCK_EXAMPLES: ExamplePreset[] = [
   {
@@ -94,3 +94,57 @@ export function mockPredict(req: PredictRequest): PredictResponse {
     inference_ms: 0,
   };
 }
+
+type RowInit = Partial<ExperimentRow> & Pick<ExperimentRow, "exp_id" | "model" | "split" | "seed">;
+
+function experimentRow(row: RowInit): ExperimentRow {
+  return {
+    run_id: `${row.exp_id}-${row.model}-${row.split}-${row.seed}`,
+    data_version: "v2",
+    mae_h: null,
+    mdae_h: null,
+    spearman: null,
+    tier_f1: null,
+    coverage80: null,
+    selected: false,
+    ...row,
+  };
+}
+
+const NN_SEEDS = [
+  { seed: "13", mae_h: 7.603, mdae_h: 4.068, spearman: 0.307, tier_f1: 0.251, coverage80: 0.803 },
+  { seed: "42", mae_h: 7.835, mdae_h: 4.507, spearman: 0.326, tier_f1: 0.227, coverage80: 0.802 },
+  { seed: "2026", mae_h: 7.663, mdae_h: 4.74, spearman: 0.327, tier_f1: 0.206, coverage80: 0.802 },
+];
+
+export const MOCK_MODEL_INFO: ModelInfo = {
+  model_version: "20261202-113851-nn_v1-s13",
+  model: "nn_v1",
+  run_id: "20261202-113851-nn_v1-s13",
+  data_version: "v2",
+  preprocess_version: "1",
+  params: 1477633,
+  interval_level: 0.8,
+  val_metrics: {
+    mae_h: 7.603,
+    mdae_h: 4.068,
+    rmse_h: 12.886,
+    mae_log: 0.833,
+    spearman: 0.307,
+    tier_f1: 0.251,
+    tier_acc: 0.265,
+    coverage80: 0.803,
+    width80: 31.609,
+  },
+  experiments: [
+    experimentRow({ exp_id: "1", model: "median", split: "val", seed: "42", mae_h: 7.2718 }),
+    experimentRow({ exp_id: "1", model: "median", split: "test", seed: "42", mae_h: 6.9971 }),
+    experimentRow({ exp_id: "2", model: "tfidf_ridge", split: "val", seed: "42", mae_h: 6.8325, tier_f1: 0.1997 }),
+    experimentRow({ exp_id: "2", model: "tfidf_ridge", split: "test", seed: "42", mae_h: 6.5293 }),
+    experimentRow({ exp_id: "3", model: "tfidf_lgbm", split: "val", seed: "42", mae_h: 6.8692, tier_f1: 0.2053 }),
+    experimentRow({ exp_id: "3", model: "tfidf_lgbm", split: "test", seed: "42", mae_h: 6.4832 }),
+    ...NN_SEEDS.map((nn) =>
+      experimentRow({ exp_id: "4", model: "nn_v1", split: "val", selected: nn.seed === "13", ...nn }),
+    ),
+  ],
+};
