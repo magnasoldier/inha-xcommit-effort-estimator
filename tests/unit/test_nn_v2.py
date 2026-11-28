@@ -1,0 +1,98 @@
+import pytest
+import torch
+
+from ml.models.nn_v1 import NNv1, count_parameters
+from ml.models.nn_v2 import NNv2CNN
+from ml.models.registry import build_model
+from xcommit_core.vocab import PAD_ID
+
+VOCAB = 50
+META = 5
+
+
+def make_inputs(batch: int = 4, title_len: int = 6, desc_len: int = 12) -> dict[str, torch.Tensor]:
+    generator = torch.Generator().manual_seed(0)
+    return {
+        "title": torch.randint(2, VOCAB, (batch, title_len), generator=generator),
+        "title_mask": torch.ones(batch, title_len, dtype=torch.bool),
+        "desc": torch.randint(2, VOCAB, (batch, desc_len), generator=generator),
+        "desc_mask": torch.ones(batch, desc_len, dtype=torch.bool),
+        "meta": torch.randn(batch, META, generator=generator),
+    }
+
+
+def small_model() -> NNv2CNN:
+    return NNv2CNN(VOCAB, META, embed_dim=8, filters=4)
+
+
+def test_forward_shape():
+    model = small_model().eval()
+    assert model(**make_inputs()).shape == (4,)
+
+
+def test_one_token_title_and_description():
+    model = small_model().eval()
+    inputs = make_inputs(title_len=1, desc_len=1)
+    output = model(**inputs)
+    assert output.shape == (4,)
+    assert torch.isfinite(output).all()
+
+
+def test_padding_beyond_mask_does_not_change_output():
+    model = small_model().eval()
+    inputs = make_inputs(title_len=6, desc_len=12)
+    baseline = model(**inputs)
+    padded = dict(inputs)
+    for key in ("title", "desc"):
+        extra = torch.full((4, 5), PAD_ID, dtype=torch.long)
+        padded[key] = torch.cat([inputs[key], extra], dim=1)
+        padded[f"{key}_mask"] = torch.cat(
+            [inputs[f"{key}_mask"], torch.zeros(4, 5, dtype=torch.bool)], dim=1
+        )
+    assert torch.allclose(model(**padded), baseline, atol=1e-6)
+
+
+def test_parameter_count_with_default_sizes():
+    model = NNv2CNN(30000, 10)
+    count = count_parameters(model)
+    print(f"nn_v2_cnn parameters (vocab 30000, meta 10): {count}")
+    assert count > 0
+
+
+def test_registry_builds_both_models():
+    first = build_model("nn_v1", {"vocab_size": VOCAB, "meta_dim": META, "embed_dim": 8})
+    second = build_model(
+        "nn_v2_cnn",
+        {
+            "vocab_size": VOCAB,
+            "meta_dim": META,
+            "embed_dim": 8,
+            "filters": 4,
+            "title_kernels": [2, 3],
+            "desc_kernels": [3, 5],
+        },
+    )
+    assert isinstance(first, NNv1)
+    assert isinstance(second, NNv2CNN)
+    assert second.title_branch.kernels == (2, 3)
+
+
+def test_registry_rejects_unknown_name():
+    with pytest.raises(ValueError):
+        build_model("transformer", {})
+
+
+def test_one_token_text_activates_every_kernel_size():
+    torch.manual_seed(0)
+    model = NNv2CNN(VOCAB, META, embed_dim=8, filters=16, title_kernels=(2, 3, 4)).eval()
+    ids = torch.tensor([[7]])
+    mask = torch.ones(1, 1, dtype=torch.bool)
+    pooled = model.title_branch(ids, mask, model.embedding).view(3, 16)
+    assert (pooled.abs().sum(dim=1) > 0).all()
+
+
+def test_all_padding_text_pools_to_zero():
+    model = small_model().eval()
+    ids = torch.zeros(1, 4, dtype=torch.long)
+    mask = torch.zeros(1, 4, dtype=torch.bool)
+    assert torch.equal(model.desc_branch(ids, mask, model.embedding), torch.zeros(1, 12))
