@@ -142,8 +142,11 @@ def evaluate(
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ml.evaluate")
-    parser.add_argument("--baseline", choices=["median", "tfidf_ridge", "tfidf_lgbm"], required=True)
-    parser.add_argument("--data-version", default="v2")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--baseline", choices=["median", "tfidf_ridge", "tfidf_lgbm"])
+    mode.add_argument("--run", type=Path)
+    parser.add_argument("--data-version", default=None)
+    parser.add_argument("--what-changed", default=None)
     parser.add_argument("--split", choices=["train", "val", "test"], default="val")
     parser.add_argument("--final", action="store_true")
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
@@ -159,6 +162,7 @@ WHAT_CHANGED = {
     "tfidf_lgbm": "shared tokenizer TF-IDF + SVD 300 + metadata + LightGBM",
 }
 BASELINE_SEED = 42
+DEFAULT_DATA_VERSION = "v2"
 SUMMARY_KEYS = ["mae_h", "mdae_h", "rmse_h", "mae_log", "spearman", "tier_f1", "tier_acc", "cpu_ms"]
 
 
@@ -216,15 +220,56 @@ def _run_tfidf(args: argparse.Namespace, train: pd.DataFrame, target: pd.DataFra
     )
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+def _run_saved(args: argparse.Namespace, target: pd.DataFrame, split: str, config: dict) -> dict:
+    from ml.nn_predictor import load_run
+
+    run_dir = Path(args.run)
+    return evaluate(
+        load_run(run_dir),
+        target,
+        exp_id=args.exp_id,
+        run_id=config["run_id"],
+        member=args.member,
+        model=config["model"],
+        what_changed=args.what_changed,
+        data_version=args.data_version,
+        config=config["config"],
+        seed=config["seed"],
+        split=split,
+        params=config["params"],
+        size_mb=(run_dir / "model.pt").stat().st_size / (1024 * 1024),
+        log_path=args.log,
+    )
+
+
+def _main_saved_run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> dict:
+    if args.exp_id is None or args.what_changed is None:
+        parser.error("--run requires --exp-id and --what-changed")
+    config = json.loads((Path(args.run) / "model_config.json").read_text(encoding="utf-8"))
+    if args.data_version is not None and args.data_version != config["data_version"]:
+        parser.error(f"--data-version {args.data_version} does not match the run's {config['data_version']}")
+    args.data_version = config["data_version"]
+    split = "test" if args.final else args.split
+    target = load_split(args.data_dir, args.data_version, split, final=args.final)
+    return _run_saved(args, target, split, config)
+
+
+def _main_baseline(args: argparse.Namespace) -> dict:
     if args.exp_id is None:
         args.exp_id = DEFAULT_EXP_IDS[args.baseline]
+    if args.data_version is None:
+        args.data_version = DEFAULT_DATA_VERSION
     split = "test" if args.final else args.split
     train = load_split(args.data_dir, args.data_version, "train")
     target = load_split(args.data_dir, args.data_version, split, final=args.final)
     run = _run_median if args.baseline == "median" else _run_tfidf
-    row = run(args, train, target, split)
+    return run(args, train, target, split)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    row = _main_saved_run(args, parser) if args.run is not None else _main_baseline(args)
     print(" ".join(f"{key}={_format_value(row[key])}" for key in SUMMARY_KEYS))
     return 0
 
