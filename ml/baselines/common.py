@@ -7,11 +7,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from xcommit_core.features import ISSUE_TYPES, PRIORITIES, SOURCES
+
 MIN_HOURS = 0.25
 MAX_HOURS = 80.0
-ISSUE_TYPES = ("Bug", "Feature", "Improvement", "Task")
-PRIORITIES = ("Critical", "High", "Medium", "Low")
-SOURCES = ("mariadb", "atlassian", "apache", "unknown")
 
 
 def text_of(df: pd.DataFrame) -> list[str]:
