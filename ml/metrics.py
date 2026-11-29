@@ -2,13 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-TIERS = ("XS", "S", "M", "L", "XL")
-TIER_EDGES_HOURS = (2.0, 4.0, 8.0, 24.0)
-
-
-def tier_from_hours(hours: np.ndarray) -> np.ndarray:
-    indices = np.searchsorted(np.asarray(TIER_EDGES_HOURS), np.asarray(hours, dtype=float), side="right")
-    return np.asarray(TIERS)[indices]
+from xcommit_core.tiers import tiers_from_hours
 
 
 def mae(y: np.ndarray, p: np.ndarray) -> float:
@@ -109,8 +103,8 @@ def compute_metrics(
         "rmse_h": rmse(y, p),
         "mae_log": mae_log(y, p),
         "spearman": spearman(y, p),
-        "tier_f1": tier_macro_f1(tier_from_hours(y), tier_from_hours(p)),
-        "tier_acc": tier_accuracy(tier_from_hours(y), tier_from_hours(p)),
+        "tier_f1": tier_macro_f1(tiers_from_hours(y), tiers_from_hours(p)),
+        "tier_acc": tier_accuracy(tiers_from_hours(y), tiers_from_hours(p)),
         "coverage80": float("nan"),
         "width80": float("nan"),
     }

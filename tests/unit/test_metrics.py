@@ -13,9 +13,9 @@ from ml.metrics import (
     rmse,
     spearman,
     tier_accuracy,
-    tier_from_hours,
     tier_macro_f1,
 )
+from xcommit_core.tiers import tiers_from_hours
 
 
 def test_regression_metrics() -> None:
@@ -32,8 +32,8 @@ def test_spearman() -> None:
     assert math.isnan(spearman([1, 2, 3], [5, 5, 5]))
 
 
-def test_tier_from_hours() -> None:
-    result = tier_from_hours(np.array([0.25, 1.99, 2, 3.99, 4, 8, 23.9, 24, 80]))
+def test_tiers_from_hours() -> None:
+    result = tiers_from_hours(np.array([0.25, 1.99, 2, 3.99, 4, 8, 23.9, 24, 80]))
     assert result.tolist() == ["XS", "XS", "S", "S", "M", "L", "L", "XL", "XL"]
 
 
