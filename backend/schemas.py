@@ -71,3 +71,42 @@ class HealthResponse(BaseModel):
     status: Literal["ok"]
     model_loaded: bool
     model_version: str
+
+
+class ValMetrics(BaseModel):
+    mae_h: float | None = None
+    mdae_h: float | None = None
+    rmse_h: float | None = None
+    mae_log: float | None = None
+    spearman: float | None = None
+    tier_f1: float | None = None
+    tier_acc: float | None = None
+    coverage80: float | None = None
+    width80: float | None = None
+
+
+class ExperimentRow(BaseModel):
+    exp_id: str
+    run_id: str
+    model: str
+    data_version: str
+    split: str
+    seed: str
+    mae_h: float | None
+    mdae_h: float | None
+    spearman: float | None
+    tier_f1: float | None
+    coverage80: float | None
+    selected: bool
+
+
+class ModelInfoResponse(BaseModel):
+    model_version: str
+    model: str
+    run_id: str | None
+    data_version: str | None
+    preprocess_version: str | None
+    params: int | None
+    interval_level: float
+    val_metrics: ValMetrics
+    experiments: list[ExperimentRow]

@@ -9,6 +9,7 @@ from xcommit_core.tokenizer import preprocess
 class StubPredictor:
     model_version = "stub-0"
     model_loaded = True
+    model_config = None
 
     def predict(self, request: PredictRequest) -> PredictResponse:
         start = time.perf_counter()

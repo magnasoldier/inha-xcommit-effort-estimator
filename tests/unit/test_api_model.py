@@ -1,8 +1,11 @@
 import hashlib
 import json
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
+import lightgbm  # noqa: F401
 import numpy as np
 import pandas as pd
 import pytest
@@ -12,13 +15,30 @@ from backend.app import create_app
 from backend.artifacts import ArtifactError, load_model_config, verify_manifest
 from backend.predictor import ModelPredictor
 from backend.schemas import PredictRequest
-from ml.config import TrainConfig
 from ml.nn_predictor import load_run
-from ml.train import run_training
 from xcommit_core.features import SOURCES
 from xcommit_core.tiers import tier_from_hours
 
 WORDS = ["fix", "crash", "login", "database", "index", "query", "timeout", "cache", "build", "ui"]
+
+
+TRAIN_SCRIPT = """
+import sys
+from pathlib import Path
+from ml.config import TrainConfig
+from ml.train import run_training
+
+config = TrainConfig(
+    name="tiny", embed_dim=8, hidden_dim=16, batch_size=16, max_epochs=1, min_freq=1, seed=7
+)
+run_training(
+    config,
+    data_dir=Path(sys.argv[1]),
+    runs_dir=Path(sys.argv[2]),
+    log_path=Path(sys.argv[3]),
+)
+"""
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def make_frame(count: int, seed: int) -> pd.DataFrame:
@@ -53,10 +73,12 @@ def trained_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
     processed.mkdir(parents=True)
     make_frame(80, 1).to_parquet(processed / "train.parquet")
     make_frame(40, 2).to_parquet(processed / "val.parquet")
-    config = TrainConfig(
-        name="tiny", embed_dim=8, hidden_dim=16, batch_size=16, max_epochs=1, min_freq=1, seed=7
+    subprocess.run(
+        [sys.executable, "-c", TRAIN_SCRIPT, str(root / "data"), str(root / "runs"), str(root / "log.csv")],
+        check=True,
+        cwd=REPO_ROOT,
     )
-    return run_training(config, data_dir=root / "data", runs_dir=root / "runs", log_path=root / "log.csv")
+    return next((root / "runs").iterdir())
 
 
 @pytest.fixture
@@ -174,6 +196,45 @@ def test_signals_come_from_shared_features(client: TestClient) -> None:
     body = client.post("/api/predict", json={**PAYLOAD, "description": description}).json()
     assert body["extracted_signals"]["num_links"] == 1
     assert body["extracted_signals"]["has_code_block"] is True
+
+
+EXPERIMENT_CSV = (
+    "exp_id,run_id,model,data_version,split,seed,mae_h,mdae_h,spearman,tier_f1,coverage80,selected\n"
+    "1,median-v2-val,median,v2,val,0,7.27,3.0,,0.06,,False\n"
+    "2,nn-v2-val,nn_v1,v2,val,13,7.6,4.07,0.31,0.25,0.8,True\n"
+)
+
+
+@pytest.fixture
+def experiments_csv(tmp_path: Path) -> Path:
+    path = tmp_path / "experiment_log.csv"
+    path.write_text(EXPERIMENT_CSV)
+    return path
+
+
+def test_model_info_for_real_predictor(run_copy: Path, experiments_csv: Path) -> None:
+    config = json.loads((run_copy / "model_config.json").read_text())
+    app = create_app(ModelPredictor.from_dir(run_copy), experiments_path=experiments_csv)
+    body = TestClient(app).get("/api/model-info").json()
+    assert body["run_id"] == config["run_id"]
+    assert body["model"] == config["model"]
+    assert body["preprocess_version"] == config["preprocess_version"]
+    assert body["params"] == config["params"]
+    assert body["interval_level"] == config["conformal"]["level"]
+    assert body["val_metrics"]["mae_h"] == config["val_metrics"]["mae_h"]
+    assert [row["exp_id"] for row in body["experiments"]] == ["1", "2"]
+    assert body["experiments"][0]["spearman"] is None
+    assert body["experiments"][1]["selected"] is True
+
+
+def test_model_info_for_stub(experiments_csv: Path) -> None:
+    body = TestClient(create_app(experiments_path=experiments_csv)).get("/api/model-info").json()
+    assert body["model"] == "stub"
+    assert body["model_version"] == "stub-0"
+    assert body["run_id"] is None
+    assert body["interval_level"] == 0.8
+    assert set(body["val_metrics"].values()) == {None}
+    assert len(body["experiments"]) == 2
 
 
 def test_wrong_enum_is_422(client: TestClient) -> None:
