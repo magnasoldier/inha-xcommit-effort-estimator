@@ -46,9 +46,7 @@ def test_padding_beyond_mask_does_not_change_output():
     for key in ("title", "desc"):
         extra = torch.full((4, 5), PAD_ID, dtype=torch.long)
         padded[key] = torch.cat([inputs[key], extra], dim=1)
-        padded[f"{key}_mask"] = torch.cat(
-            [inputs[f"{key}_mask"], torch.zeros(4, 5, dtype=torch.bool)], dim=1
-        )
+        padded[f"{key}_mask"] = torch.cat([inputs[f"{key}_mask"], torch.zeros(4, 5, dtype=torch.bool)], dim=1)
     assert torch.allclose(model(**padded), baseline, atol=1e-6)
 
 

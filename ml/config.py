@@ -4,8 +4,9 @@ from typing import Any
 
 import yaml
 
-MODELS = {"nn_v1"}
+MODELS = {"nn_v1", "nn_v2_cnn"}
 LOSSES = {"mse_hours", "huber_log"}
+KERNEL_FIELDS = ("title_kernels", "desc_kernels")
 
 
 @dataclass(frozen=True)
@@ -24,8 +25,14 @@ class TrainConfig:
     grad_clip: float = 1.0
     min_freq: int = 3
     max_vocab: int = 30000
+    filters: int = 128
+    title_kernels: tuple[int, ...] = (2, 3, 4)
+    desc_kernels: tuple[int, ...] = (3, 5, 7)
+    meta_hidden: int = 64
     loss: str = "mse_hours"
     seed: int = 42
+    exp_id: str = "4"
+    what_changed: str = "own vocab, mean-pooled embeddings, MSE on hours"
 
     def __post_init__(self) -> None:
         if self.model not in MODELS:
@@ -39,7 +46,8 @@ class TrainConfig:
         unknown = sorted(set(data) - known)
         if unknown:
             raise ValueError(f"unknown config keys: {', '.join(unknown)}")
-        return cls(**data)
+        converted = {key: tuple(value) if key in KERNEL_FIELDS else value for key, value in data.items()}
+        return cls(**converted)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

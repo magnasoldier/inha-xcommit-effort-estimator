@@ -7,7 +7,7 @@ import torch
 
 from ml.conformal import MAX_HOURS, MIN_HOURS, interval
 from ml.data import EffortDataset, collate, encode_texts
-from ml.models.nn_v1 import NNv1
+from ml.models.registry import build_model
 from ml.predictions import Predictions
 from xcommit_core.features import metadata_matrix
 from xcommit_core.scaler import Scaler
@@ -22,7 +22,7 @@ SERVING_SOURCE = "unknown"
 class NNPredictor:
     def __init__(
         self,
-        model: NNv1,
+        model: torch.nn.Module,
         vocab: Vocab,
         scaler: Scaler,
         calibration: dict | None,
@@ -82,7 +82,7 @@ def load_run(run_dir: Path) -> NNPredictor:
             f"run was built with preprocess_version {config['preprocess_version']}, "
             f"current code is {PREPROCESS_VERSION}"
         )
-    model = NNv1(**config["arch"])
+    model = build_model(config["model"], config["arch"])
     model.load_state_dict(torch.load(run_dir / "model.pt", weights_only=True, map_location="cpu"))
     model.eval()
     return NNPredictor(
