@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MOCK_EXAMPLES, mockPredict } from "./mock";
-import type { ExamplePreset } from "./types";
+import { MOCK_EXAMPLES, MOCK_MODEL_INFO, mockPredict } from "./mock";
+import type { ExamplePreset, ModelInfo } from "./types";
 
 function preset(id: string): ExamplePreset {
   const found = MOCK_EXAMPLES.find((example) => example.id === id);
@@ -54,5 +54,15 @@ describe("mockPredict", () => {
       expect(result.range_low).toBeLessThanOrEqual(result.predicted_hours);
       expect(result.predicted_hours).toBeLessThanOrEqual(result.range_high);
     }
+  });
+});
+
+describe("MOCK_MODEL_INFO", () => {
+  it("matches the model info shape with experiments", () => {
+    const info: ModelInfo = MOCK_MODEL_INFO;
+    expect(info.experiments.length).toBeGreaterThan(0);
+    expect(info.interval_level).toBe(0.8);
+    expect(info.experiments.every((row) => !row.selected)).toBe(true);
+    expect(info.val_metrics.mae_h).toBe(7.603);
   });
 });
