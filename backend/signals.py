@@ -1,25 +1,12 @@
-import re
-
 from backend.schemas import ExtractedSignals
-
-_CODE_BLOCK = re.compile(r"\{code|\{noformat|```")
-_STACK_TRACE = re.compile(r"Exception|Traceback|\n\s*at\s|#\d+\s+0x")
-_LINK = re.compile(r"https?://")
+from xcommit_core.features import raw_features
 
 
-def extract_signals(description: str) -> ExtractedSignals:
+def extract_signals(title: str, description: str) -> ExtractedSignals:
+    features = raw_features(title, description)
     return ExtractedSignals(
-        has_code_block=bool(_CODE_BLOCK.search(description)),
-        has_stack_trace=bool(_STACK_TRACE.search(description)),
-        desc_word_count=len(description.split()),
-        num_links=len(_LINK.findall(description)),
+        has_code_block=bool(features["has_code_block"]),
+        has_stack_trace=bool(features["has_stack_trace"]),
+        desc_word_count=int(features["desc_word_count"]),
+        num_links=int(features["num_links"]),
     )
-
-
-def confidence_warning(title: str, description: str) -> str | None:
-    words = len(title.split()) + len(description.split())
-    if words < 4:
-        return "Very little text: the estimate is unreliable."
-    if description.strip() == "":
-        return "No description: the estimate uses the title only."
-    return None
