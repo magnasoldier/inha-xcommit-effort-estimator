@@ -4,6 +4,7 @@ PY := $(VENV)/bin/python
 TORCH_INDEX ?= https://download.pytorch.org/whl/cpu
 CONFIG ?= configs/nn_v2_cnn.yaml
 MODEL_TAG ?= model-v1.0
+ARTIFACT_DIR ?= artifacts/release
 
 .PHONY: help setup lint format test train eval download-model demo openapi dev-api
 
@@ -17,7 +18,7 @@ help:
 	@echo "make train           train a model: CONFIG=configs/nn_v2_cnn.yaml"
 	@echo "make eval            evaluate a run: ARGS=..."
 	@echo "make download-model  download released model artifacts: MODEL_TAG=model-v1.0"
-	@echo "make demo            start the local demo server on port 8000"
+	@echo "make demo            start the demo (UI + model) on port 8000: ARTIFACT_DIR=<run folder>"
 	@echo "make openapi         regenerate docs/openapi.json"
 	@echo "make dev-api         start the API with reload and dev CORS on port 8000"
 
@@ -51,7 +52,8 @@ download-model:
 	$(PY) scripts/download_artifacts.py --tag $(MODEL_TAG)
 
 demo:
-	$(PY) -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
+	@if [ ! -f frontend/dist/index.html ]; then npm --prefix frontend run build; fi
+	XCOMMIT_ARTIFACT_DIR=$(ARTIFACT_DIR) $(PY) -m uvicorn --factory backend.app:create_demo_app --host 127.0.0.1 --port 8000
 
 openapi:
 	$(PY) scripts/export_openapi.py

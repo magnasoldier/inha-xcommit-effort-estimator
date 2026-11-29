@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import create_app
+from backend.app import FRONTEND_DIST, create_app, create_demo_app
 from backend.artifacts import ArtifactError, load_model_config, verify_manifest
 from backend.predictor import ModelPredictor
 from backend.schemas import PredictRequest
@@ -235,6 +235,21 @@ def test_model_info_for_stub(experiments_csv: Path) -> None:
     assert body["interval_level"] == 0.8
     assert set(body["val_metrics"].values()) == {None}
     assert len(body["experiments"]) == 2
+
+
+def test_demo_app_refuses_empty_artifact_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("XCOMMIT_ARTIFACT_DIR", str(tmp_path))
+    with pytest.raises(ArtifactError, match="no model artifacts"):
+        create_demo_app()
+
+
+def test_demo_app_serves_api_and_ui(run_copy: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("XCOMMIT_ARTIFACT_DIR", str(run_copy))
+    demo_client = TestClient(create_demo_app())
+    assert demo_client.get("/api/health").json()["model_loaded"] is True
+    assert demo_client.post("/api/predict", json=PAYLOAD).status_code == 200
+    if (FRONTEND_DIST / "index.html").exists():
+        assert "<html" in demo_client.get("/").text.lower()
 
 
 def test_wrong_enum_is_422(client: TestClient) -> None:
