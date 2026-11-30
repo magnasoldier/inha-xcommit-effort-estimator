@@ -1,7 +1,9 @@
 import hashlib
+import io
 import json
 import shutil
 import sys
+import tarfile
 from pathlib import Path
 
 import numpy as np
@@ -16,8 +18,12 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[2] / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import download_artifacts  # noqa: E402
 import publish_artifacts  # noqa: E402
 from release_common import RELEASE_FILES, asset_url, tarball_name  # noqa: E402
+
+from backend.artifacts import verify_manifest  # noqa: E402
+from backend.predictor import ModelPredictor  # noqa: E402
 
 WORDS = ["fix", "crash", "login", "database", "index", "query", "timeout", "cache", "build", "ui"]
 TAG = "model-test"
@@ -138,3 +144,78 @@ def test_publish_refuses_wrong_preprocess_version(
     code = publish_artifacts.main(["--run", str(run_copy), "--tag", TAG, "--release-dir", str(release_dir)])
     assert code == 1
     assert "preprocess_version" in capsys.readouterr().err
+
+
+@pytest.fixture
+def published(run_copy: Path, release_dir: Path, capsys: pytest.CaptureFixture) -> Path:
+    publish_run(run_copy, release_dir, capsys)
+    return release_dir.parent / tarball_name(TAG)
+
+
+def download(tarball: Path, release_dir: Path, tag: str = TAG) -> int:
+    return download_artifacts.main(
+        ["--tag", tag, "--release-dir", str(release_dir), "--from-file", str(tarball)]
+    )
+
+
+def remove_model_files(release_dir: Path) -> None:
+    for name in RELEASE_FILES:
+        (release_dir / name).unlink()
+
+
+def test_download_restores_verified_files(
+    published: Path, release_dir: Path, capsys: pytest.CaptureFixture
+) -> None:
+    remove_model_files(release_dir)
+    assert download(published, release_dir) == 0
+    assert f"model {TAG} ready in {release_dir}" in capsys.readouterr().out
+    assert verify_manifest(release_dir) == TAG
+    assert ModelPredictor.from_dir(release_dir) is not None
+
+
+def test_download_rejects_tampered_tarball(
+    published: Path, release_dir: Path, tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    remove_model_files(release_dir)
+    tampered = tmp_path / "tampered.tar.gz"
+    with tarfile.open(published) as source, tarfile.open(tampered, "w:gz") as target:
+        for member in source.getmembers():
+            payload = source.extractfile(member).read()
+            if member.name == "vocab.json":
+                payload = payload + b" "
+                member.size = len(payload)
+            target.addfile(member, io.BytesIO(payload))
+    assert download(tampered, release_dir) == 1
+    assert "vocab.json" in capsys.readouterr().err
+    assert [name for name in RELEASE_FILES if (release_dir / name).exists()] == []
+
+
+def test_download_rejects_manifest_tag_mismatch(
+    published: Path, release_dir: Path, capsys: pytest.CaptureFixture
+) -> None:
+    assert download(published, release_dir, tag="model-other") == 1
+    assert f"committed MANIFEST is for {TAG}, not model-other" in capsys.readouterr().err
+
+
+def test_download_requires_committed_manifest(
+    published: Path, tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    assert download(published, tmp_path / "empty") == 1
+    assert "MANIFEST" in capsys.readouterr().err
+
+
+def test_download_rejects_path_traversal(
+    published: Path, release_dir: Path, tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    remove_model_files(release_dir)
+    evil = tmp_path / "evil.tar.gz"
+    with tarfile.open(published) as source, tarfile.open(evil, "w:gz") as target:
+        for member in source.getmembers():
+            target.addfile(member, source.extractfile(member))
+        info = tarfile.TarInfo("../escape.txt")
+        info.size = 1
+        target.addfile(info, io.BytesIO(b"x"))
+    assert download(evil, release_dir) == 1
+    assert "unsafe path" in capsys.readouterr().err
+    assert not (release_dir.parent / "escape.txt").exists()
+    assert [name for name in RELEASE_FILES if (release_dir / name).exists()] == []
