@@ -2,7 +2,7 @@ import pytest
 import torch
 
 from ml.models.nn_v1 import NNv1, count_parameters
-from ml.models.nn_v2 import NNv2CNN
+from ml.models.nn_v2 import NNv2BiLSTM, NNv2CNN
 from ml.models.registry import build_model
 from xcommit_core.vocab import PAD_ID
 
@@ -94,3 +94,71 @@ def test_all_padding_text_pools_to_zero():
     ids = torch.zeros(1, 4, dtype=torch.long)
     mask = torch.zeros(1, 4, dtype=torch.bool)
     assert torch.equal(model.desc_branch(ids, mask, model.embedding), torch.zeros(1, 12))
+
+
+def small_bilstm() -> NNv2BiLSTM:
+    return NNv2BiLSTM(VOCAB, META, embed_dim=8, lstm_hidden=6, attention_dim=5)
+
+
+def test_bilstm_forward_shape():
+    model = small_bilstm().eval()
+    assert model(**make_inputs()).shape == (4,)
+
+
+def test_bilstm_one_token_and_all_pad_texts_are_finite():
+    model = small_bilstm().eval()
+    one_token = model(**make_inputs(title_len=1, desc_len=1))
+    assert torch.isfinite(one_token).all()
+    inputs = make_inputs()
+    inputs["title"] = torch.zeros_like(inputs["title"])
+    inputs["title_mask"] = torch.zeros_like(inputs["title_mask"])
+    assert torch.isfinite(model(**inputs)).all()
+
+
+def test_bilstm_padding_beyond_mask_does_not_change_output():
+    model = small_bilstm().eval()
+    inputs = make_inputs(title_len=6, desc_len=12)
+    inputs["title_mask"][1, 4:] = False
+    inputs["title"][1, 4:] = PAD_ID
+    baseline = model(**inputs)
+    padded = dict(inputs)
+    for key in ("title", "desc"):
+        extra = torch.full((4, 5), PAD_ID, dtype=torch.long)
+        padded[key] = torch.cat([inputs[key], extra], dim=1)
+        padded[f"{key}_mask"] = torch.cat([inputs[f"{key}_mask"], torch.zeros(4, 5, dtype=torch.bool)], dim=1)
+    assert torch.allclose(model(**padded), baseline, atol=1e-6)
+
+
+def test_bilstm_attention_is_zero_on_masked_positions():
+    model = small_bilstm().eval()
+    ids = torch.randint(2, VOCAB, (3, 8))
+    mask = torch.ones(3, 8, dtype=torch.bool)
+    mask[0, 3:] = False
+    mask[1, 5:] = False
+    ids[~mask] = PAD_ID
+    _, weights = model.title_branch.attend(ids, mask, model.embedding)
+    assert (weights[~mask] == 0).all()
+    assert torch.allclose(weights.sum(dim=1), torch.ones(3))
+
+
+def test_bilstm_all_pad_attention_uses_first_position_only():
+    model = small_bilstm().eval()
+    ids = torch.zeros(1, 4, dtype=torch.long)
+    mask = torch.zeros(1, 4, dtype=torch.bool)
+    _, weights = model.title_branch.attend(ids, mask, model.embedding)
+    assert torch.equal(weights, torch.tensor([[1.0, 0.0, 0.0, 0.0]]))
+
+
+def test_registry_builds_bilstm():
+    model = build_model(
+        "nn_v2_bilstm",
+        {"vocab_size": VOCAB, "meta_dim": META, "embed_dim": 8, "lstm_hidden": 6, "attention_dim": 5},
+    )
+    assert isinstance(model, NNv2BiLSTM)
+
+
+def test_cnn_state_dict_keys_are_stable():
+    keys = set(small_model().state_dict())
+    assert "meta_branch.0.weight" in keys
+    assert "head.6.bias" in keys
+    assert "title_branch.convs.0.weight" in keys

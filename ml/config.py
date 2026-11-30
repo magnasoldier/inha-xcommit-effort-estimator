@@ -4,7 +4,7 @@ from typing import Any
 
 import yaml
 
-MODELS = {"nn_v1", "nn_v2_cnn"}
+MODELS = {"nn_v1", "nn_v2_cnn", "nn_v2_bilstm"}
 LOSSES = {"mse_hours", "huber_log"}
 KERNEL_FIELDS = ("title_kernels", "desc_kernels")
 
@@ -28,6 +28,8 @@ class TrainConfig:
     filters: int = 128
     title_kernels: tuple[int, ...] = (2, 3, 4)
     desc_kernels: tuple[int, ...] = (3, 5, 7)
+    lstm_hidden: int = 128
+    attention_dim: int = 128
     meta_hidden: int = 64
     loss: str = "mse_hours"
     seed: int = 42
