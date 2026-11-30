@@ -69,3 +69,9 @@ def test_nn_v1_config_keeps_log_fields():
     config = load_config(CONFIG_PATH)
     assert config.exp_id == "4"
     assert "mean-pooled" in config.what_changed
+
+
+def test_nn_v2_bilstm_config_loads():
+    config = load_config(CONFIG_PATH.parent / "nn_v2_bilstm.yaml")
+    assert config.model == "nn_v2_bilstm"
+    assert (config.lstm_hidden, config.attention_dim) == (128, 128)
