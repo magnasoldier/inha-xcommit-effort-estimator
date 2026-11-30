@@ -1,11 +1,8 @@
 import hashlib
 import json
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 
-import lightgbm  # noqa: F401
 import numpy as np
 import pandas as pd
 import pytest
@@ -15,30 +12,13 @@ from backend.app import FRONTEND_DIST, create_app, create_demo_app
 from backend.artifacts import ArtifactError, load_model_config, verify_manifest
 from backend.predictor import ModelPredictor
 from backend.schemas import PredictRequest
+from ml.config import TrainConfig
 from ml.nn_predictor import load_run
+from ml.train import run_training
 from xcommit_core.features import SOURCES
 from xcommit_core.tiers import tier_from_hours
 
 WORDS = ["fix", "crash", "login", "database", "index", "query", "timeout", "cache", "build", "ui"]
-
-
-TRAIN_SCRIPT = """
-import sys
-from pathlib import Path
-from ml.config import TrainConfig
-from ml.train import run_training
-
-config = TrainConfig(
-    name="tiny", embed_dim=8, hidden_dim=16, batch_size=16, max_epochs=1, min_freq=1, seed=7
-)
-run_training(
-    config,
-    data_dir=Path(sys.argv[1]),
-    runs_dir=Path(sys.argv[2]),
-    log_path=Path(sys.argv[3]),
-)
-"""
-REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def make_frame(count: int, seed: int) -> pd.DataFrame:
@@ -73,10 +53,14 @@ def trained_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
     processed.mkdir(parents=True)
     make_frame(80, 1).to_parquet(processed / "train.parquet")
     make_frame(40, 2).to_parquet(processed / "val.parquet")
-    subprocess.run(
-        [sys.executable, "-c", TRAIN_SCRIPT, str(root / "data"), str(root / "runs"), str(root / "log.csv")],
-        check=True,
-        cwd=REPO_ROOT,
+    config = TrainConfig(
+        name="tiny", embed_dim=8, hidden_dim=16, batch_size=16, max_epochs=1, min_freq=1, seed=7
+    )
+    run_training(
+        config,
+        data_dir=root / "data",
+        runs_dir=root / "runs",
+        log_path=root / "log.csv",
     )
     return next((root / "runs").iterdir())
 

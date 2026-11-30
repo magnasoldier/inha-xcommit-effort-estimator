@@ -52,6 +52,10 @@ download-model:
 	$(PY) scripts/download_artifacts.py --tag $(MODEL_TAG)
 
 demo:
+	@if [ ! -x $(PY) ] || [ ! -d frontend/node_modules ]; then \
+		echo "Run \`make setup\` first (Python env and frontend packages are missing)."; exit 1; fi
+	@if [ ! -f "$(ARTIFACT_DIR)/model_config.json" ]; then \
+		echo "No model in $(ARTIFACT_DIR): pass ARTIFACT_DIR=<run folder> or run \`make download-model\`."; exit 1; fi
 	@if [ ! -f frontend/dist/index.html ]; then npm --prefix frontend run build; fi
 	XCOMMIT_ARTIFACT_DIR=$(ARTIFACT_DIR) $(PY) -m uvicorn --factory backend.app:create_demo_app --host 127.0.0.1 --port 8000
 
