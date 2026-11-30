@@ -17,6 +17,10 @@ RESPONSE_KEYS = {
     "inference_ms",
 }
 
+JAVA_TRACE = (
+    "java.lang.NullPointerException\n\tat a.B.c(B.java:1)\n\tat a.B.d(B.java:2)\n\tat a.B.e(B.java:3)"
+)
+
 VALID = {
     "title": "Fix login redirect loop",
     "description": "Users are sent back to the login page after sign in.",
@@ -104,7 +108,7 @@ def test_very_little_text_warning(client: TestClient) -> None:
 
 
 def test_signals(client: TestClient) -> None:
-    trace = post(client, description="java.lang.NullPointerException\n\tat a.B.c(B.java:1)").json()
+    trace = post(client, description=JAVA_TRACE).json()
     assert trace["extracted_signals"]["has_stack_trace"] is True
     code = post(client, description="```x```").json()
     assert code["extracted_signals"]["has_code_block"] is True

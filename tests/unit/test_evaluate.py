@@ -1,13 +1,18 @@
 import csv
+import json
 import math
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
 from ml import evaluate as evaluate_module
 from ml.baselines.median import MedianBaseline
+from ml.config import TrainConfig
 from ml.evaluate import LOG_COLUMNS, append_to_log, config_hash, evaluate, git_sha, load_split, main
+from ml.train import run_training
+from xcommit_core.features import SOURCES
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -154,3 +159,101 @@ def test_git_sha_unknown_when_git_missing(monkeypatch: pytest.MonkeyPatch) -> No
 
     monkeypatch.setattr(evaluate_module.subprocess, "run", raise_missing)
     assert git_sha() == "unknown"
+
+
+WORDS = ["fix", "crash", "login", "database", "index", "query", "timeout", "cache", "build", "ui"]
+
+
+def make_text_frame(count: int, seed: int) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    rows = []
+    for index in range(count):
+        words = rng.choice(WORDS, size=6)
+        rows.append(
+            {
+                "issue_id": f"X-{seed}-{index:04d}",
+                "source": SOURCES[index % 3],
+                "project": "P",
+                "title": " ".join(words[:3]),
+                "description": " ".join(words) + " see https://example.org/a",
+                "issue_type": ["Bug", "Task"][index % 2],
+                "priority": ["High", "Low", "Medium"][index % 3],
+                "hours": float(np.exp(rng.uniform(np.log(0.5), np.log(30)))),
+                "tier": "S",
+                "created": "2020-01-01",
+                "cluster_id": index,
+                "n_worklogs": 1,
+                "n_loggers": 1,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+@pytest.fixture
+def saved_run(tmp_path: Path) -> tuple[Path, Path]:
+    processed = tmp_path / "data" / "processed" / "v2"
+    processed.mkdir(parents=True)
+    make_text_frame(80, 1).to_parquet(processed / "train.parquet")
+    make_text_frame(40, 2).to_parquet(processed / "val.parquet")
+    config = TrainConfig(
+        name="tiny", embed_dim=8, hidden_dim=16, batch_size=16, max_epochs=1, min_freq=1, seed=7
+    )
+    run_dir = run_training(
+        config,
+        data_dir=tmp_path / "data",
+        runs_dir=tmp_path / "runs",
+        log_path=tmp_path / "train_log.csv",
+    )
+    return run_dir, tmp_path / "data"
+
+
+def run_args(run_dir: Path, data_dir: Path, log: Path, *extra: str) -> list[str]:
+    return [
+        "--run",
+        str(run_dir),
+        "--exp-id",
+        "4",
+        "--what-changed",
+        "tiny run",
+        "--data-dir",
+        str(data_dir),
+        "--log",
+        str(log),
+        *extra,
+    ]
+
+
+def test_main_scores_saved_run_on_val(saved_run: tuple[Path, Path], tmp_path: Path) -> None:
+    run_dir, data_dir = saved_run
+    config = json.loads((run_dir / "model_config.json").read_text())
+    log = tmp_path / "log.csv"
+    assert main(run_args(run_dir, data_dir, log)) == 0
+    header, row = read_rows(log)
+    record = dict(zip(header, row, strict=True))
+    assert record["run_id"] == config["run_id"]
+    assert record["seed"] == str(config["seed"])
+    assert record["params"] == str(config["params"])
+    assert record["split"] == "val"
+    assert record["exp_id"] == "4"
+    assert record["coverage80"] != ""
+    assert float(record["size_mb"]) > 0
+
+
+def test_main_saved_run_final_requires_test_parquet(saved_run: tuple[Path, Path], tmp_path: Path) -> None:
+    run_dir, data_dir = saved_run
+    log = tmp_path / "log.csv"
+    with pytest.raises(FileNotFoundError):
+        main(run_args(run_dir, data_dir, log, "--final"))
+    assert not log.exists()
+
+
+def test_baseline_and_run_are_exclusive(saved_run: tuple[Path, Path], tmp_path: Path) -> None:
+    run_dir, data_dir = saved_run
+    with pytest.raises(SystemExit):
+        main(run_args(run_dir, data_dir, tmp_path / "log.csv", "--baseline", "median"))
+
+
+def test_saved_run_data_version_mismatch(saved_run: tuple[Path, Path], tmp_path: Path) -> None:
+    run_dir, data_dir = saved_run
+    with pytest.raises(SystemExit):
+        main(run_args(run_dir, data_dir, tmp_path / "log.csv", "--data-version", "v3"))

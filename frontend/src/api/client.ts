@@ -1,8 +1,9 @@
-import { MOCK_EXAMPLES, mockPredict } from "./mock";
+import { MOCK_EXAMPLES, MOCK_MODEL_INFO, mockPredict } from "./mock";
 import type {
   ExamplePreset,
   ExamplesResponse,
   HealthResponse,
+  ModelInfo,
   PredictRequest,
   PredictResponse,
 } from "./types";
@@ -72,4 +73,12 @@ export async function predict(req: PredictRequest): Promise<PredictResponse> {
 export async function getHealth(): Promise<HealthResponse> {
   if (isMockMode) return { status: "ok", model_loaded: true, model_version: "mock" };
   return request<HealthResponse>("/api/health");
+}
+
+export async function getModelInfo(): Promise<ModelInfo> {
+  if (isMockMode) {
+    await delay(MOCK_DELAY_MS);
+    return MOCK_MODEL_INFO;
+  }
+  return request<ModelInfo>("/api/model-info");
 }

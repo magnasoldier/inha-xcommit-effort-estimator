@@ -3,7 +3,7 @@
 Paste a software task (title + description) and get an estimate of how many hours it will take, with a confidence
 range and an effort tier (XS–XL).
 
-Team project for the Artificial Intelligence course (SOC4040), Inha University in Tashkent, Fall 2026 — Team 32.
+Team project, Artificial Intelligence course (SOC4040), Inha University in Tashkent, Fall 2026 — Team 32.
 
 ## How it works
 
@@ -17,7 +17,7 @@ public Jira issues ──► data pipeline ──► PyTorch model ──► Fas
   that engineers actually logged on each issue; automated bot entries are removed. A small set of our own team tasks
   with recorded hours is planned as an extra evaluation set.
 - **Model.** Own tokenizer and vocabulary, multi-input neural network (title, description, metadata) built and trained
-  from scratch in PyTorch. Predicts `log(1 + hours)`; the range comes from calibrated validation errors.
+  from scratch in PyTorch. The network predicts hours; the range is a split-conformal 80% interval calibrated on validation errors.
 - **App.** FastAPI loads the saved model once and serves both the API and the web UI. Runs locally on CPU, no internet needed.
 
 ## Quick start
@@ -27,29 +27,29 @@ Requirements: Python 3.11 or 3.12, Node.js 22, `make`. On macOS, LightGBM needs 
 ```bash
 git clone https://github.com/magnasoldier/xcommit-effort-estimator.git
 cd xcommit-effort-estimator
-make setup            # Python env + frontend build
-make download-model   # fetches the released model and checks its checksum
-make demo             # open http://localhost:8000
+make setup                                       # Python env + frontend build
+make demo ARTIFACT_DIR=artifacts/runs/<run folder>   # open http://localhost:8000
 ```
+
+A trained run folder comes from `make train` (or `python -m ml.train --config configs/nn_v1.yaml`).
+`make download-model` is for once the model release is published.
 
 ## Rebuild the data
 
 ```bash
 python -m data_pipeline.build --version v2
-python -m data_pipeline.build --version v1_raw
 ```
-
-The test set is locked by `data/splits/test_ids.txt`; a rebuild must reproduce exactly those ids.
 
 ## Results
 
-Compared on the same held-out test set (MAE in hours, lower is better).
+Held-out test set; MAE in hours, lower is better. No model has been selected yet.
 
 | Approach | MAE (h) | Tier F1 |
 |---|---|---|
-| Median baseline | — | — |
-| TF-IDF + Ridge | — | — |
-| Own neural network (final) | — | — |
+| Median baseline | 7.00 | 0.064 |
+| TF-IDF + Ridge | 6.53 | 0.202 |
+| TF-IDF + LightGBM | 6.48 | 0.218 |
+| Own neural network (NN v1, mean ± std over 3 seeds) | 7.31 ± 0.10 | 0.238 ± 0.021 |
 
 Full comparison and analysis: [docs/experiments.md](docs/experiments.md).
 
