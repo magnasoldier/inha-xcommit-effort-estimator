@@ -161,3 +161,9 @@ def test_nn_v2_cnn_run_reproduces_golden_parity(data_dir, config, tmp_path):
     assert np.allclose(predictor.predict(frame).hours, expected, atol=1e-6)
     with (tmp_path / "log_cnn.csv").open() as handle:
         assert list(csv.DictReader(handle))[0]["exp_id"] == "5"
+
+
+def test_model_config_records_device(data_dir, config, tmp_path):
+    run_dir = train(config, data_dir, tmp_path, "a")
+    payload = json.loads((run_dir / "model_config.json").read_text())
+    assert payload["device"] == "cpu"

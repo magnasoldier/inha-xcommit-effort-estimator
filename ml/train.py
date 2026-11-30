@@ -328,6 +328,7 @@ def run_training(
         "config": effective,
         "config_hash": config_hash(effective),
         "seed": config.seed,
+        "device": device.type,
         "best_epoch": best_epoch,
         "params": params,
         "val_metrics": val_metrics,
