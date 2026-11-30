@@ -14,8 +14,7 @@ public Jira issues ──► data pipeline ──► PyTorch model ──► Fas
 ```
 
 - **Data.** Collected by the team from public Jira trackers (MariaDB, Atlassian, Apache). The label is the work time
-  that engineers actually logged on each issue; automated bot entries are removed. A small set of our own team tasks
-  with recorded hours is planned as an extra evaluation set.
+  that engineers actually logged on each issue; automated bot entries are removed.
 - **Model.** Own tokenizer and vocabulary, multi-input neural network (title, description, metadata) built and trained
   from scratch in PyTorch. The network predicts hours; the range is a split-conformal 80% interval calibrated on validation errors.
 - **App.** FastAPI loads the saved model once and serves both the API and the web UI. Runs locally on CPU, no internet needed.
