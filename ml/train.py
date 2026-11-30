@@ -23,7 +23,8 @@ from ml.conformal import calibrate
 from ml.data import DESC_HEAD, DESC_TAIL, TITLE_MAX, EffortDataset, collate, encode_texts
 from ml.evaluate import DEFAULT_LOG, config_hash, evaluate, git_sha, load_split
 from ml.metrics import compute_metrics
-from ml.models.nn_v1 import NNv1, count_parameters
+from ml.models.nn_v1 import count_parameters
+from ml.models.registry import build_model
 from ml.nn_predictor import NNPredictor, load_run
 from ml.seed import pick_device, set_seed
 from xcommit_core.features import (
@@ -46,7 +47,6 @@ SCHEDULER_FACTOR = 0.5
 SCHEDULER_PATIENCE = 2
 GOLDEN_ROWS = 50
 MEMBER = "Kinzyabulatov Marat"
-WHAT_CHANGED = "own vocab, mean-pooled embeddings, MSE on hours"
 TEST_IDS_PATH = Path(__file__).resolve().parent.parent / "data" / "splits" / "test_ids.txt"
 TRAIN_LOG_COLUMNS = ["epoch", "train_loss", "val_loss", "val_mae_h", "lr", "seconds"]
 UNKNOWN_SOURCE_ONE_HOT = torch.tensor(one_hot("unknown", SOURCES), dtype=torch.float32)
@@ -71,6 +71,26 @@ def target_name(loss_name: str) -> str:
     return "log1p_hours" if loss_name == "huber_log" else "hours"
 
 
+def arch_for(config: TrainConfig, vocab_size: int) -> dict:
+    if config.model == "nn_v2_cnn":
+        return {
+            "vocab_size": vocab_size,
+            "meta_dim": METADATA_DIM,
+            "embed_dim": config.embed_dim,
+            "filters": config.filters,
+            "title_kernels": list(config.title_kernels),
+            "desc_kernels": list(config.desc_kernels),
+            "meta_hidden": config.meta_hidden,
+        }
+    return {
+        "vocab_size": vocab_size,
+        "meta_dim": METADATA_DIM,
+        "embed_dim": config.embed_dim,
+        "hidden_dim": config.hidden_dim,
+        "dropout": config.dropout,
+    }
+
+
 def mask_sources(meta: torch.Tensor, generator: torch.Generator, probability: float) -> torch.Tensor:
     selected = torch.rand(meta.shape[0], generator=generator) < probability
     masked = meta.clone()
@@ -87,7 +107,7 @@ def model_inputs(batch: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
 
 
 def train_epoch(
-    model: NNv1,
+    model: nn.Module,
     loader: DataLoader,
     optimizer: torch.optim.Optimizer,
     criterion: nn.Module,
@@ -110,7 +130,9 @@ def train_epoch(
     return total / max(count, 1)
 
 
-def validation_loss(model: NNv1, loader: DataLoader, criterion: nn.Module, device: torch.device) -> float:
+def validation_loss(
+    model: nn.Module, loader: DataLoader, criterion: nn.Module, device: torch.device
+) -> float:
     model.eval()
     total, count = 0.0, 0
     with torch.inference_mode():
@@ -210,19 +232,14 @@ def run_training(
         train_set,
         batch_size=config.batch_size,
         shuffle=True,
+        drop_last=len(train_set) % config.batch_size == 1,
         generator=loader_generator,
         collate_fn=collate,
         num_workers=0,
     )
 
-    arch = {
-        "vocab_size": len(vocab),
-        "meta_dim": METADATA_DIM,
-        "embed_dim": config.embed_dim,
-        "hidden_dim": config.hidden_dim,
-        "dropout": config.dropout,
-    }
-    model = NNv1(**arch).to(device)
+    arch = arch_for(config, len(vocab))
+    model = build_model(config.model, arch).to(device)
     predictor = NNPredictor(model, vocab, scaler, None, target_name(config.loss))
     val_title_ids, val_desc_ids, val_meta = predictor.encode(val)
     val_targets = target_from_hours(val["hours"].to_numpy(dtype=float), config.loss)
@@ -311,6 +328,7 @@ def run_training(
         "config": effective,
         "config_hash": config_hash(effective),
         "seed": config.seed,
+        "device": device.type,
         "best_epoch": best_epoch,
         "params": params,
         "val_metrics": val_metrics,
@@ -324,11 +342,11 @@ def run_training(
     row = evaluate(
         load_run(run_dir),
         val,
-        exp_id="4",
+        exp_id=config.exp_id,
         run_id=run_id,
         member=MEMBER,
         model=config.model,
-        what_changed=WHAT_CHANGED,
+        what_changed=config.what_changed,
         data_version=config.data_version,
         config=effective,
         seed=config.seed,

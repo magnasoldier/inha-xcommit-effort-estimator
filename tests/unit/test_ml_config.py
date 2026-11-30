@@ -54,3 +54,18 @@ def test_set_seed_reproducible():
     first = torch.rand(4)
     set_seed(3)
     assert torch.equal(first, torch.rand(4))
+
+
+def test_nn_v2_cnn_config_loads_kernels_as_tuples():
+    config = load_config(CONFIG_PATH.parent / "nn_v2_cnn.yaml")
+    assert config.model == "nn_v2_cnn"
+    assert config.title_kernels == (2, 3, 4)
+    assert config.desc_kernels == (3, 5, 7)
+    assert config.exp_id == "5"
+    assert config.loss == "huber_log"
+
+
+def test_nn_v1_config_keeps_log_fields():
+    config = load_config(CONFIG_PATH)
+    assert config.exp_id == "4"
+    assert "mean-pooled" in config.what_changed

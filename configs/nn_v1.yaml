@@ -14,3 +14,5 @@ min_freq: 3
 max_vocab: 30000
 loss: mse_hours
 seed: 42
+exp_id: "4"
+what_changed: own vocab, mean-pooled embeddings, MSE on hours

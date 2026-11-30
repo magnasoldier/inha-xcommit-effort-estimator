@@ -141,3 +141,29 @@ def test_validation_inputs_ignore_source(data_dir, config, tmp_path):
     val = pd.read_parquet(data_dir / "processed" / "v2" / "val.parquet")
     other = val.assign(source="mariadb")
     assert np.array_equal(predictor.encode(val)[2], predictor.encode(other)[2])
+
+
+def test_nn_v2_cnn_run_reproduces_golden_parity(data_dir, config, tmp_path):
+    cnn_config = replace(
+        config,
+        model="nn_v2_cnn",
+        loss="huber_log",
+        filters=4,
+        max_epochs=1,
+        exp_id="5",
+        what_changed="cnn",
+    )
+    run_dir = train(cnn_config, data_dir, tmp_path, "cnn")
+    golden = json.loads((run_dir / "golden_parity.json").read_text())
+    predictor = load_run(run_dir)
+    frame = pd.DataFrame([entry["inputs"] for entry in golden])
+    expected = np.array([entry["expected"]["hours"] for entry in golden])
+    assert np.allclose(predictor.predict(frame).hours, expected, atol=1e-6)
+    with (tmp_path / "log_cnn.csv").open() as handle:
+        assert list(csv.DictReader(handle))[0]["exp_id"] == "5"
+
+
+def test_model_config_records_device(data_dir, config, tmp_path):
+    run_dir = train(config, data_dir, tmp_path, "a")
+    payload = json.loads((run_dir / "model_config.json").read_text())
+    assert payload["device"] == "cpu"
