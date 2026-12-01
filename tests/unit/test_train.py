@@ -163,6 +163,27 @@ def test_nn_v2_cnn_run_reproduces_golden_parity(data_dir, config, tmp_path):
         assert list(csv.DictReader(handle))[0]["exp_id"] == "5"
 
 
+def test_nn_v2_bilstm_run_reproduces_golden_parity(data_dir, config, tmp_path):
+    bilstm_config = replace(
+        config,
+        model="nn_v2_bilstm",
+        loss="huber_log",
+        lstm_hidden=6,
+        attention_dim=5,
+        max_epochs=1,
+        exp_id="6",
+        what_changed="bilstm",
+    )
+    run_dir = train(bilstm_config, data_dir, tmp_path, "bilstm")
+    golden = json.loads((run_dir / "golden_parity.json").read_text())
+    predictor = load_run(run_dir)
+    frame = pd.DataFrame([entry["inputs"] for entry in golden])
+    expected = np.array([entry["expected"]["hours"] for entry in golden])
+    assert np.allclose(predictor.predict(frame).hours, expected, atol=1e-6)
+    with (tmp_path / "log_bilstm.csv").open() as handle:
+        assert list(csv.DictReader(handle))[0]["exp_id"] == "6"
+
+
 def test_model_config_records_device(data_dir, config, tmp_path):
     run_dir = train(config, data_dir, tmp_path, "a")
     payload = json.loads((run_dir / "model_config.json").read_text())

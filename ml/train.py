@@ -82,6 +82,15 @@ def arch_for(config: TrainConfig, vocab_size: int) -> dict:
             "desc_kernels": list(config.desc_kernels),
             "meta_hidden": config.meta_hidden,
         }
+    if config.model == "nn_v2_bilstm":
+        return {
+            "vocab_size": vocab_size,
+            "meta_dim": METADATA_DIM,
+            "embed_dim": config.embed_dim,
+            "lstm_hidden": config.lstm_hidden,
+            "attention_dim": config.attention_dim,
+            "meta_hidden": config.meta_hidden,
+        }
     return {
         "vocab_size": vocab_size,
         "meta_dim": METADATA_DIM,
