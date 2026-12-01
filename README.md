@@ -1,7 +1,6 @@
 # xCommit — Software Task Effort Estimator
 
-Paste a software task (title + description) and get an estimate of how many hours it will take, with a confidence
-range and an effort tier (XS–XL).
+Paste a software task (title + description) and get an hours estimate with a confidence range and an effort tier (XS–XL).
 
 Team project, Artificial Intelligence course (SOC4040), Inha University in Tashkent, Fall 2026 — Team 32.
 
@@ -26,12 +25,13 @@ Requirements: Python 3.11 or 3.12, Node.js 22, `make`. On macOS, LightGBM needs 
 ```bash
 git clone https://github.com/magnasoldier/xcommit-effort-estimator.git
 cd xcommit-effort-estimator
-make setup                                       # Python env + frontend build
-make demo ARTIFACT_DIR=artifacts/runs/<run folder>   # open http://localhost:8000
+make setup             # Python env + frontend build
+make download-model    # released model into artifacts/release
+make demo              # open http://localhost:8000
 ```
 
-A trained run folder comes from `make train` (or `python -m ml.train --config configs/nn_v1.yaml`).
-`make download-model` is for once the model release is published.
+The download needs a GitHub token (`GH_TOKEN=... make download-model`) or a `gh auth login` session ([details](docs/deployment.md)).
+A model trained with `make train` can be served with `make demo ARTIFACT_DIR=artifacts/runs/<run folder>`.
 
 ## Rebuild the data
 
@@ -49,6 +49,7 @@ Held-out test set; MAE in hours, lower is better. No model has been selected yet
 | TF-IDF + Ridge | 6.53 | 0.202 |
 | TF-IDF + LightGBM | 6.48 | 0.218 |
 | Own neural network (NN v1, mean ± std over 3 seeds) | 7.31 ± 0.10 | 0.238 ± 0.021 |
+| Own neural network (NN v2 CNN, mean ± std over 3 seeds) | 6.66 ± 0.01 | 0.211 ± 0.003 |
 
 Full comparison and analysis: [docs/experiments.md](docs/experiments.md).
 
@@ -64,8 +65,8 @@ Full comparison and analysis: [docs/experiments.md](docs/experiments.md).
 | `tests/` | unit tests |
 | `docs/` | data report, experiments, reused components |
 
-Reproducing data collection and training: see [docs/data_report.md](docs/data_report.md) and
-[docs/experiments.md](docs/experiments.md). Third-party libraries and data sources: [docs/REUSE_DISCLOSURE.md](docs/REUSE_DISCLOSURE.md).
+Reproducing data collection and training: [docs/data_report.md](docs/data_report.md), [docs/experiments.md](docs/experiments.md).
+Third-party libraries and data sources: [docs/REUSE_DISCLOSURE.md](docs/REUSE_DISCLOSURE.md).
 
 ## Team
 
