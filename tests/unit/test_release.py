@@ -88,6 +88,10 @@ def publish_run(run: Path, release_dir: Path, capsys: pytest.CaptureFixture) -> 
     return capsys.readouterr().out
 
 
+def test_release_excludes_raw_text_files() -> None:
+    assert "golden_parity.json" not in RELEASE_FILES
+
+
 def test_names_and_urls() -> None:
     assert tarball_name("model-v1.0") == "xcommit-model-model-v1.0.tar.gz"
     assert asset_url("model-v1.0").startswith(
@@ -110,7 +114,9 @@ def test_publish_dry_run_writes_manifest_and_tarball(
         content = (run_copy / entry["name"]).read_bytes()
         assert entry["sha256"] == hashlib.sha256(content).hexdigest()
         assert entry["bytes"] == len(content)
-    assert (release_dir.parent / tarball_name(TAG)).is_file()
+    tarball = release_dir.parent / tarball_name(TAG)
+    with tarfile.open(tarball) as archive:
+        assert sorted(archive.getnames()) == sorted([*RELEASE_FILES, "MANIFEST.json"])
     assert f"gh release create {TAG} " in output
     assert "--title 'xCommit model model-test'" in output
     assert "coverage80" in output

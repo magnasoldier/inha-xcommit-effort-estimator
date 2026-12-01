@@ -6,7 +6,6 @@ RELEASE_FILES = (
     "model_config.json",
     "vocab.json",
     "metadata_scaler.json",
-    "golden_parity.json",
     "train_log.csv",
 )
 MANIFEST_NAME = "MANIFEST.json"
