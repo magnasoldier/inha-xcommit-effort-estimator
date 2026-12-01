@@ -2,8 +2,11 @@ import hashlib
 import io
 import json
 import shutil
+import subprocess
 import sys
 import tarfile
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -20,7 +23,13 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import download_artifacts  # noqa: E402
 import publish_artifacts  # noqa: E402
-from release_common import RELEASE_FILES, asset_url, tarball_name  # noqa: E402
+from release_common import (  # noqa: E402
+    RELEASE_FILES,
+    REPO,
+    asset_url,
+    find_github_token,
+    tarball_name,
+)
 
 from backend.artifacts import verify_manifest  # noqa: E402
 from backend.predictor import ModelPredictor  # noqa: E402
@@ -225,3 +234,184 @@ def test_download_rejects_path_traversal(
     assert "unsafe path" in capsys.readouterr().err
     assert not (release_dir.parent / "escape.txt").exists()
     assert [name for name in RELEASE_FILES if (release_dir / name).exists()] == []
+
+
+SECRET = "ghp_supersecret123"
+API_BASE = f"https://api.github.com/repos/{REPO}"
+
+
+class FakeResponse(io.BytesIO):
+    def __enter__(self) -> "FakeResponse":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+
+@pytest.fixture
+def clean_token_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+
+
+def fake_gh(monkeypatch: pytest.MonkeyPatch, stdout: str = "", returncode: int = 0) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/gh")
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(args, returncode, stdout, ""),
+    )
+
+
+def test_token_order_env_first(monkeypatch: pytest.MonkeyPatch, clean_token_env: None) -> None:
+    fake_gh(monkeypatch, "from-gh\n")
+    assert find_github_token() == "from-gh"
+    monkeypatch.setenv("GITHUB_TOKEN", "from-github-token")
+    assert find_github_token() == "from-github-token"
+    monkeypatch.setenv("GH_TOKEN", "from-gh-token")
+    assert find_github_token() == "from-gh-token"
+
+
+def test_token_none_when_gh_missing_or_failing(
+    monkeypatch: pytest.MonkeyPatch, clean_token_env: None
+) -> None:
+    assert find_github_token() is None
+    fake_gh(monkeypatch, "", returncode=1)
+    assert find_github_token() is None
+    fake_gh(monkeypatch, "  \n", returncode=0)
+    assert find_github_token() is None
+
+    def boom(*args: object, **kwargs: object) -> None:
+        raise subprocess.TimeoutExpired("gh", 10)
+
+    monkeypatch.setattr(subprocess, "run", boom)
+    assert find_github_token() is None
+
+
+def run_download(tmp_path: Path, extra: list[str] | None = None) -> int:
+    release = tmp_path / "release"
+    release.mkdir(exist_ok=True)
+    (release / "MANIFEST.json").write_text(json.dumps({"tag": TAG, "files": []}), encoding="utf-8")
+    return download_artifacts.main(["--tag", TAG, "--release-dir", str(release), *(extra or [])])
+
+
+def empty_tarball_bytes() -> bytes:
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz"):
+        pass
+    return buffer.getvalue()
+
+
+def test_token_download_uses_api_with_unredirected_auth(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    monkeypatch.setenv("GH_TOKEN", SECRET)
+    seen: list[urllib.request.Request] = []
+    release_json = json.dumps(
+        {"assets": [{"name": "other.zip", "id": 1}, {"name": tarball_name(TAG), "id": 42}]}
+    ).encode()
+
+    def fake_urlopen(request: urllib.request.Request, timeout: int) -> FakeResponse:
+        seen.append(request)
+        assert timeout == download_artifacts.NETWORK_TIMEOUT_SECONDS
+        if request.full_url.endswith(f"/releases/tags/{TAG}"):
+            return FakeResponse(release_json)
+        return FakeResponse(empty_tarball_bytes())
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    assert run_download(tmp_path) == 0
+    lookup, asset = seen
+    assert lookup.full_url == f"{API_BASE}/releases/tags/{TAG}"
+    assert asset.full_url == f"{API_BASE}/releases/assets/42"
+    assert lookup.get_header("Accept") == "application/vnd.github+json"
+    assert asset.get_header("Accept") == "application/octet-stream"
+    for request in seen:
+        assert request.get_header("X-github-api-version") == "2022-11-28"
+        assert request.unredirected_hdrs["Authorization"] == f"Bearer {SECRET}"
+        assert "Authorization" not in request.headers
+    captured = capsys.readouterr()
+    assert SECRET not in captured.out + captured.err
+
+
+def test_authorization_not_forwarded_on_redirect() -> None:
+    request = download_artifacts.api_request(f"{API_BASE}/releases/assets/42", SECRET, "x")
+    handler = urllib.request.HTTPRedirectHandler()
+    redirected = handler.redirect_request(request, None, 302, "Found", {}, "https://objects.example.com/blob")
+    assert redirected is not None
+    assert redirected.full_url == "https://objects.example.com/blob"
+    assert not any(key.lower() == "authorization" for key, _ in redirected.header_items())
+    assert not any(key.lower() == "authorization" for key in redirected.unredirected_hdrs)
+
+
+def test_token_download_missing_asset(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    monkeypatch.setenv("GH_TOKEN", SECRET)
+    monkeypatch.setattr(
+        urllib.request,
+        "urlopen",
+        lambda request, timeout: FakeResponse(json.dumps({"assets": []}).encode()),
+    )
+    assert run_download(tmp_path) == 1
+    err = capsys.readouterr().err
+    assert TAG in err and tarball_name(TAG) in err
+    assert SECRET not in err
+
+
+def test_token_download_404_error_hides_token(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    monkeypatch.setenv("GH_TOKEN", SECRET)
+
+    def deny(request: urllib.request.Request, timeout: int) -> None:
+        raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(urllib.request, "urlopen", deny)
+    assert run_download(tmp_path) == 1
+    captured = capsys.readouterr()
+    assert "404" in captured.err
+    assert SECRET not in captured.out + captured.err
+
+
+def test_anonymous_download_uses_public_url(
+    monkeypatch: pytest.MonkeyPatch, clean_token_env: None, tmp_path: Path
+) -> None:
+    seen: list[object] = []
+
+    def fake_urlopen(request: object, timeout: int) -> FakeResponse:
+        seen.append(request)
+        return FakeResponse(empty_tarball_bytes())
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    assert run_download(tmp_path) == 0
+    assert seen == [asset_url(TAG)]
+
+
+def test_anonymous_404_suggests_private_repo(
+    monkeypatch: pytest.MonkeyPatch,
+    clean_token_env: None,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture,
+) -> None:
+    def missing(request: object, timeout: int) -> None:
+        raise urllib.error.HTTPError(str(request), 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(urllib.request, "urlopen", missing)
+    assert run_download(tmp_path) == 1
+    err = capsys.readouterr().err
+    assert "may be private" in err
+    assert "GH_TOKEN" in err and "gh auth login" in err and "--from-file" in err
+
+
+def test_explicit_url_skips_api_and_token(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("GH_TOKEN", SECRET)
+    seen: list[object] = []
+
+    def fake_urlopen(request: object, timeout: int) -> FakeResponse:
+        seen.append(request)
+        return FakeResponse(empty_tarball_bytes())
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    assert run_download(tmp_path, ["--url", "https://example.com/m.tar.gz"]) == 0
+    assert seen == ["https://example.com/m.tar.gz"]
