@@ -1,0 +1,21 @@
+name: nn_v2_cnn_w2v
+model: nn_v2_cnn
+data_version: v2
+embed_dim: 128
+filters: 128
+title_kernels: [2, 3, 4]
+desc_kernels: [3, 5, 7]
+meta_hidden: 64
+lr: 0.002
+weight_decay: 0.0001
+batch_size: 64
+max_epochs: 40
+patience: 5
+grad_clip: 1.0
+min_freq: 3
+max_vocab: 30000
+loss: huber_log
+seed: 42
+exp_id: "7"
+what_changed: CNN with embeddings initialised from own word2vec
+embedding_init: artifacts/w2v/20261202-161619-d128
