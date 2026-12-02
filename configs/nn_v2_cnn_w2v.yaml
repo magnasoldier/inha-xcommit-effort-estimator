@@ -18,4 +18,4 @@ loss: huber_log
 seed: 42
 exp_id: "7"
 what_changed: CNN with embeddings initialised from own word2vec
-embedding_init: /Users/marat/private/xcommit_team_project/artifacts/w2v/20261202-161619-d128
+embedding_init: artifacts/w2v/20261202-161619-d128

@@ -10,6 +10,17 @@ from torch import nn
 
 from xcommit_core.vocab import PAD_ID, Vocab
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def resolve_folder(path: str | Path) -> Path:
+    folder = Path(path)
+    if not folder.is_absolute():
+        folder = REPO_ROOT / folder
+    if not (folder / "vectors.npy").is_file() or not (folder / "tokens.json").is_file():
+        raise FileNotFoundError(f"word2vec folder {folder} not found; run python -m ml.pretrain_w2v first")
+    return folder
+
 
 def load_vectors(folder: Path) -> tuple[np.ndarray, list[str], str]:
     folder = Path(folder)
@@ -22,6 +33,7 @@ def load_vectors(folder: Path) -> tuple[np.ndarray, list[str], str]:
 
 
 def initialise_embedding(embedding: nn.Embedding, vocab: Vocab, folder: Path) -> dict:
+    folder = resolve_folder(folder)
     vectors, tokens, digest = load_vectors(folder)
     if vectors.shape[1] != embedding.embedding_dim:
         raise ValueError(

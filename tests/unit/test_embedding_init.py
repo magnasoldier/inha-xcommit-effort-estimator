@@ -1,4 +1,5 @@
 import json
+import shutil
 from dataclasses import replace
 from pathlib import Path
 
@@ -8,7 +9,7 @@ import torch
 from torch import nn
 
 from ml.config import TrainConfig
-from ml.embedding_init import initialise_embedding
+from ml.embedding_init import REPO_ROOT, initialise_embedding, resolve_folder
 from ml.nn_predictor import load_run
 from ml.train import run_training
 from tests.unit.test_train import config, data_dir, train  # noqa: F401
@@ -64,3 +65,20 @@ def test_config_without_embedding_init_is_unchanged(data_dir, config, tmp_path):
     saved = json.loads((run_dir / "model_config.json").read_text())
     assert "embedding_init" not in saved
     assert "embedding_init" not in saved["config"]
+
+
+def test_relative_path_resolves_from_repo_root():
+    assert Path(__file__).resolve().parents[2] == REPO_ROOT
+    relative = Path("artifacts") / "w2v_test_relative"
+    folder = REPO_ROOT / relative
+    try:
+        write_w2v(folder, ["<PAD>", "crash"], 4)
+        assert resolve_folder(str(relative)) == folder
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_missing_folder_names_path_and_command(tmp_path):
+    missing = tmp_path / "nope"
+    with pytest.raises(FileNotFoundError, match=r"nope.*python -m ml\.pretrain_w2v"):
+        resolve_folder(missing)
