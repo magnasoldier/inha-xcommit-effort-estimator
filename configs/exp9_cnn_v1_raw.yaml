@@ -1,0 +1,20 @@
+name: exp9_cnn_v1_raw
+model: nn_v2_cnn
+data_version: v1_raw
+embed_dim: 128
+filters: 128
+title_kernels: [2, 3, 4]
+desc_kernels: [3, 5, 7]
+meta_hidden: 64
+lr: 0.002
+weight_decay: 0.0001
+batch_size: 64
+max_epochs: 40
+patience: 5
+grad_clip: 1.0
+min_freq: 3
+max_vocab: 30000
+loss: huber_log
+seed: 42
+exp_id: "9"
+what_changed: CNN trained on v1_raw (no dedup or cleaning)
