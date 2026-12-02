@@ -7,7 +7,6 @@ import xcommit_core
 PACKAGES = [
     "xcommit_core",
     "data_pipeline",
-    "data_pipeline.audit",
     "ml",
     "ml.models",
     "ml.baselines",
