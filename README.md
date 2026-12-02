@@ -77,4 +77,4 @@ Third-party libraries and data sources: [docs/REUSE_DISCLOSURE.md](docs/REUSE_DI
 | Miraxmetov Timur | baselines, evaluation, experiments |
 | Mejenkov Nikita | backend, packaging, deployment |
 | Maxamadxo'jayev Akbarxo'ja | web interface |
-| Yunusov Saidamir | testing, data audit, documentation |
+| Yunusov Saidamir | testing, CI, documentation |
