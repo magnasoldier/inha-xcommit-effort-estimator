@@ -21,6 +21,7 @@ from torch.utils.data import DataLoader
 from ml.config import TrainConfig, load_config
 from ml.conformal import calibrate
 from ml.data import DESC_HEAD, DESC_TAIL, TITLE_MAX, EffortDataset, collate, encode_texts
+from ml.embedding_init import initialise_embedding
 from ml.evaluate import DEFAULT_LOG, config_hash, evaluate, git_sha, load_split
 from ml.metrics import compute_metrics
 from ml.models.nn_v1 import count_parameters
@@ -248,7 +249,13 @@ def run_training(
     )
 
     arch = arch_for(config, len(vocab))
-    model = build_model(config.model, arch).to(device)
+    model = build_model(config.model, arch)
+    embedding_info = (
+        initialise_embedding(model.embedding, vocab, Path(config.embedding_init))
+        if config.embedding_init
+        else None
+    )
+    model = model.to(device)
     predictor = NNPredictor(model, vocab, scaler, None, target_name(config.loss))
     val_title_ids, val_desc_ids, val_meta = predictor.encode(val)
     val_targets = target_from_hours(val["hours"].to_numpy(dtype=float), config.loss)
@@ -342,6 +349,8 @@ def run_training(
         "params": params,
         "val_metrics": val_metrics,
     }
+    if embedding_info is not None:
+        model_config["embedding_init"] = embedding_info
     (run_dir / "model_config.json").write_text(json.dumps(model_config, indent=2), encoding="utf-8")
     write_train_log(run_dir / "train_log.csv", log_rows)
     (run_dir / "golden_parity.json").write_text(

@@ -35,6 +35,7 @@ class TrainConfig:
     seed: int = 42
     exp_id: str = "4"
     what_changed: str = "own vocab, mean-pooled embeddings, MSE on hours"
+    embedding_init: str | None = None
 
     def __post_init__(self) -> None:
         if self.model not in MODELS:
@@ -52,7 +53,10 @@ class TrainConfig:
         return cls(**converted)
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        data = asdict(self)
+        if data["embedding_init"] is None:
+            del data["embedding_init"]
+        return data
 
 
 def load_config(path: Path) -> TrainConfig:
