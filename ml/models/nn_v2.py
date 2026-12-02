@@ -23,23 +23,37 @@ class ConvMaxBranch(nn.Module):
         return torch.cat(pooled, dim=-1)
 
 
-def build_meta_branch(meta_dim: int, meta_hidden: int) -> nn.Sequential:
+DEFAULT_META_DROPOUT = 0.2
+DEFAULT_HEAD_DROPOUTS = (0.3, 0.2)
+
+
+def meta_dropout(dropout: float | None) -> float:
+    return DEFAULT_META_DROPOUT if dropout is None else dropout
+
+
+def head_dropouts(dropout: float | None) -> tuple[float, float]:
+    return DEFAULT_HEAD_DROPOUTS if dropout is None else (dropout, dropout)
+
+
+def build_meta_branch(
+    meta_dim: int, meta_hidden: int, dropout: float = DEFAULT_META_DROPOUT
+) -> nn.Sequential:
     return nn.Sequential(
         nn.Linear(meta_dim, meta_hidden),
         nn.BatchNorm1d(meta_hidden),
         nn.ReLU(),
-        nn.Dropout(0.2),
+        nn.Dropout(dropout),
     )
 
 
-def build_head(in_features: int) -> nn.Sequential:
+def build_head(in_features: int, dropouts: tuple[float, float] = DEFAULT_HEAD_DROPOUTS) -> nn.Sequential:
     return nn.Sequential(
         nn.Linear(in_features, 256),
         nn.ReLU(),
-        nn.Dropout(0.3),
+        nn.Dropout(dropouts[0]),
         nn.Linear(256, 64),
         nn.ReLU(),
-        nn.Dropout(0.2),
+        nn.Dropout(dropouts[1]),
         nn.Linear(64, 1),
     )
 
@@ -77,14 +91,15 @@ class NNv2CNN(nn.Module):
         title_kernels: tuple[int, ...] = (2, 3, 4),
         desc_kernels: tuple[int, ...] = (3, 5, 7),
         meta_hidden: int = 64,
+        dropout: float | None = None,
     ) -> None:
         super().__init__()
         self.embedding = nn.Embedding(vocab_size, embed_dim, padding_idx=PAD_ID)
         self.title_branch = ConvMaxBranch(embed_dim, filters, tuple(title_kernels))
         self.desc_branch = ConvMaxBranch(embed_dim, filters, tuple(desc_kernels))
-        self.meta_branch = build_meta_branch(meta_dim, meta_hidden)
+        self.meta_branch = build_meta_branch(meta_dim, meta_hidden, meta_dropout(dropout))
         text_width = filters * (len(title_kernels) + len(desc_kernels))
-        self.head = build_head(text_width + meta_hidden)
+        self.head = build_head(text_width + meta_hidden, head_dropouts(dropout))
 
     def forward(
         self,
@@ -109,13 +124,14 @@ class NNv2BiLSTM(nn.Module):
         lstm_hidden: int = 128,
         attention_dim: int = 128,
         meta_hidden: int = 64,
+        dropout: float | None = None,
     ) -> None:
         super().__init__()
         self.embedding = nn.Embedding(vocab_size, embed_dim, padding_idx=PAD_ID)
         self.title_branch = BiLstmAttentionBranch(embed_dim, lstm_hidden, attention_dim)
         self.desc_branch = BiLstmAttentionBranch(embed_dim, lstm_hidden, attention_dim)
-        self.meta_branch = build_meta_branch(meta_dim, meta_hidden)
-        self.head = build_head(2 * (2 * lstm_hidden) + meta_hidden)
+        self.meta_branch = build_meta_branch(meta_dim, meta_hidden, meta_dropout(dropout))
+        self.head = build_head(2 * (2 * lstm_hidden) + meta_hidden, head_dropouts(dropout))
 
     def forward(
         self,

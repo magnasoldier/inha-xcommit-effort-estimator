@@ -162,3 +162,37 @@ def test_cnn_state_dict_keys_are_stable():
     assert "meta_branch.0.weight" in keys
     assert "head.6.bias" in keys
     assert "title_branch.convs.0.weight" in keys
+
+
+def dropout_rates(model: torch.nn.Module) -> tuple[float, ...]:
+    return tuple(module.p for module in model.modules() if isinstance(module, torch.nn.Dropout))
+
+
+def test_default_dropout_keeps_legacy_rates():
+    assert dropout_rates(small_model()) == (0.2, 0.3, 0.2)
+    assert dropout_rates(NNv2BiLSTM(VOCAB, META, embed_dim=8, lstm_hidden=4, attention_dim=4)) == (
+        0.2,
+        0.3,
+        0.2,
+    )
+
+
+def test_configured_dropout_applies_to_every_layer():
+    cnn = NNv2CNN(VOCAB, META, embed_dim=8, filters=4, dropout=0.45)
+    bilstm = NNv2BiLSTM(VOCAB, META, embed_dim=8, lstm_hidden=4, attention_dim=4, dropout=0.45)
+    assert dropout_rates(cnn) == (0.45, 0.45, 0.45)
+    assert dropout_rates(bilstm) == (0.45, 0.45, 0.45)
+
+
+def test_arch_without_dropout_builds_legacy_model():
+    arch = {"vocab_size": VOCAB, "meta_dim": META, "embed_dim": 8, "filters": 4}
+    assert dropout_rates(build_model("nn_v2_cnn", arch)) == (0.2, 0.3, 0.2)
+    assert dropout_rates(build_model("nn_v2_cnn", {**arch, "dropout": 0.1})) == (0.1, 0.1, 0.1)
+
+
+def test_arch_for_adds_dropout_only_when_configured():
+    from ml.config import TrainConfig
+    from ml.train import arch_for
+
+    assert "dropout" not in arch_for(TrainConfig(name="x", model="nn_v2_cnn"), 10)
+    assert arch_for(TrainConfig(name="x", model="nn_v2_bilstm", v2_dropout=0.3), 10)["dropout"] == 0.3

@@ -75,3 +75,29 @@ def test_nn_v2_bilstm_config_loads():
     config = load_config(CONFIG_PATH.parent / "nn_v2_bilstm.yaml")
     assert config.model == "nn_v2_bilstm"
     assert (config.lstm_hidden, config.attention_dim) == (128, 128)
+
+
+def test_v2_dropout_omitted_from_dict_when_unset():
+    config = load_config(CONFIG_PATH.with_name("nn_v2_cnn.yaml"))
+    assert config.v2_dropout is None
+    assert "v2_dropout" not in config.to_dict()
+
+
+def test_v2_dropout_recorded_when_set():
+    assert TrainConfig(name="x", v2_dropout=0.4).to_dict()["v2_dropout"] == 0.4
+
+
+@pytest.mark.parametrize("value", [-0.1, 1.0, 1.5])
+def test_v2_dropout_out_of_range_rejected(value):
+    with pytest.raises(ValueError, match="v2_dropout"):
+        TrainConfig(name="x", v2_dropout=value)
+
+
+def test_exp5_config_hash_unchanged():
+    from ml.evaluate import config_hash
+
+    config = load_config(CONFIG_PATH.with_name("nn_v2_cnn.yaml")).to_dict()
+    exp5_log_fields = {
+        key: value for key, value in config.items() if key not in ("lstm_hidden", "attention_dim")
+    }
+    assert config_hash({**exp5_log_fields, "seed": 13}) == "e3fb3ad7abd0"

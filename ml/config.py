@@ -36,12 +36,15 @@ class TrainConfig:
     exp_id: str = "4"
     what_changed: str = "own vocab, mean-pooled embeddings, MSE on hours"
     embedding_init: str | None = None
+    v2_dropout: float | None = None
 
     def __post_init__(self) -> None:
         if self.model not in MODELS:
             raise ValueError(f"unknown model {self.model!r}; expected one of {sorted(MODELS)}")
         if self.loss not in LOSSES:
             raise ValueError(f"unknown loss {self.loss!r}; expected one of {sorted(LOSSES)}")
+        if self.v2_dropout is not None and not 0 <= self.v2_dropout < 1:
+            raise ValueError(f"v2_dropout must satisfy 0 <= v2_dropout < 1, got {self.v2_dropout}")
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "TrainConfig":
@@ -56,6 +59,8 @@ class TrainConfig:
         data = asdict(self)
         if data["embedding_init"] is None:
             del data["embedding_init"]
+        if data["v2_dropout"] is None:
+            del data["v2_dropout"]
         return data
 
 

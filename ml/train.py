@@ -73,6 +73,13 @@ def target_name(loss_name: str) -> str:
 
 
 def arch_for(config: TrainConfig, vocab_size: int) -> dict:
+    arch = base_arch_for(config, vocab_size)
+    if config.v2_dropout is not None and config.model in ("nn_v2_cnn", "nn_v2_bilstm"):
+        arch["dropout"] = config.v2_dropout
+    return arch
+
+
+def base_arch_for(config: TrainConfig, vocab_size: int) -> dict:
     if config.model == "nn_v2_cnn":
         return {
             "vocab_size": vocab_size,
