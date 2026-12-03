@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import FRONTEND_DIST, create_app, create_demo_app
+from backend.app import FRONTEND_DIST, create_app, create_demo_app, create_demo_app_or_exit
 from backend.artifacts import ArtifactError, load_model_config, verify_manifest
 from backend.predictor import ModelPredictor
 from backend.schemas import PredictRequest
@@ -101,6 +101,25 @@ def test_manifest_listing_missing_file(run_copy: Path) -> None:
     (run_copy / "vocab.json").unlink()
     with pytest.raises(ArtifactError, match="vocab.json"):
         verify_manifest(run_copy)
+
+
+def test_corrupt_file_message_names_file_and_fix(run_copy: Path) -> None:
+    write_manifest(run_copy, "model-v9.9")
+    (run_copy / "model.pt").write_bytes(b"corrupt")
+    with pytest.raises(ArtifactError, match=r"model\.pt.*make download-model"):
+        verify_manifest(run_copy)
+
+
+def test_unreadable_weights_message_names_file_and_fix(run_copy: Path) -> None:
+    (run_copy / "model.pt").write_bytes(b"corrupt")
+    with pytest.raises(ArtifactError, match=r"model\.pt.*make download-model"):
+        ModelPredictor.from_dir(run_copy)
+
+
+def test_unreadable_config_message_names_file_and_fix(run_copy: Path) -> None:
+    (run_copy / "model_config.json").write_text("{broken")
+    with pytest.raises(ArtifactError, match=r"model_config\.json.*make download-model"):
+        ModelPredictor.from_dir(run_copy)
 
 
 def test_missing_model_file(run_copy: Path) -> None:
@@ -238,3 +257,11 @@ def test_demo_app_serves_api_and_ui(run_copy: Path, monkeypatch: pytest.MonkeyPa
 
 def test_wrong_enum_is_422(client: TestClient) -> None:
     assert client.post("/api/predict", json={**PAYLOAD, "issue_type": "Epic"}).status_code == 422
+
+
+def test_demo_launcher_exits_with_one_line_message(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("XCOMMIT_ARTIFACT_DIR", str(tmp_path))
+    with pytest.raises(SystemExit) as raised:
+        create_demo_app_or_exit()
+    assert str(raised.value).startswith("error: no model artifacts")
+    assert "make download-model" in str(raised.value)
