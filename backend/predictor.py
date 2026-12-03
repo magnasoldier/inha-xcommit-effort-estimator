@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from backend.artifacts import load_model_config, verify_manifest
+from backend.artifacts import REDOWNLOAD_HINT, ArtifactError, load_model_config, verify_manifest
 from backend.schemas import PredictRequest, PredictResponse
 from backend.signals import extract_signals
 from backend.warnings import confidence_warning
@@ -25,7 +25,13 @@ class ModelPredictor:
         artifact_dir = Path(artifact_dir)
         tag = verify_manifest(artifact_dir)
         config = load_model_config(artifact_dir)
-        return cls(load_run(artifact_dir), config, tag or config["run_id"])
+        try:
+            nn = load_run(artifact_dir)
+        except Exception as error:
+            raise ArtifactError(
+                f"model.pt could not be loaded ({type(error).__name__}); {REDOWNLOAD_HINT}"
+            ) from error
+        return cls(nn, config, tag or config["run_id"])
 
     def predict(self, request: PredictRequest) -> PredictResponse:
         frame = pd.DataFrame(

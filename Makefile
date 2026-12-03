@@ -3,7 +3,7 @@ VENV := .venv
 PY := $(VENV)/bin/python
 TORCH_INDEX ?= https://download.pytorch.org/whl/cpu
 CONFIG ?= configs/nn_v2_cnn.yaml
-MODEL_TAG ?= model-v0.1
+MODEL_TAG ?= model-v1.0
 ARTIFACT_DIR ?= artifacts/release
 
 .PHONY: help setup lint format test train eval download-model demo openapi dev-api
@@ -17,7 +17,7 @@ help:
 	@echo "make test            run the test suite"
 	@echo "make train           train a model: CONFIG=configs/nn_v2_cnn.yaml"
 	@echo "make eval            evaluate a run: ARGS=..."
-	@echo "make download-model  download released model artifacts: MODEL_TAG=model-v0.1"
+	@echo "make download-model  download released model artifacts: MODEL_TAG=model-v1.0"
 	@echo "make demo            start the demo (UI + model) on port 8000: ARTIFACT_DIR=<run folder>"
 	@echo "make openapi         regenerate docs/openapi.json"
 	@echo "make dev-api         start the API with reload and dev CORS on port 8000"
