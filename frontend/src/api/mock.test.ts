@@ -62,7 +62,8 @@ describe("MOCK_MODEL_INFO", () => {
     const info: ModelInfo = MOCK_MODEL_INFO;
     expect(info.experiments.length).toBeGreaterThan(0);
     expect(info.interval_level).toBe(0.8);
-    expect(info.experiments.every((row) => !row.selected)).toBe(true);
+    expect(info.experiments.some((row) => row.selected)).toBe(true);
+    expect(JSON.stringify(info).toLowerCase()).not.toContain("gold");
     expect(info.val_metrics.mae_h).toBe(7.603);
   });
 });

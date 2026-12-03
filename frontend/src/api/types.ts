@@ -63,7 +63,7 @@ export interface ValMetrics {
   width80: number | null;
 }
 
-export type ExperimentSplit = "val" | "test" | "gold";
+export type ExperimentSplit = "val" | "test";
 
 export interface ExperimentRow {
   exp_id: string;

@@ -99,7 +99,7 @@ type RowInit = Partial<ExperimentRow> & Pick<ExperimentRow, "exp_id" | "model" |
 
 function experimentRow(row: RowInit): ExperimentRow {
   return {
-    run_id: `${row.exp_id}-${row.model}-${row.split}-${row.seed}`,
+    run_id: `${row.exp_id}-${row.model}-${row.seed}`,
     data_version: "v2",
     mae_h: null,
     mdae_h: null,
@@ -116,6 +116,8 @@ const NN_SEEDS = [
   { seed: "42", mae_h: 7.835, mdae_h: 4.507, spearman: 0.326, tier_f1: 0.227, coverage80: 0.802 },
   { seed: "2026", mae_h: 7.663, mdae_h: 4.74, spearman: 0.327, tier_f1: 0.206, coverage80: 0.802 },
 ];
+
+const SWEEP_MAE = [6.95, 6.9, 7.1, 7.2];
 
 export const MOCK_MODEL_INFO: ModelInfo = {
   model_version: "20261202-113851-nn_v1-s13",
@@ -146,5 +148,15 @@ export const MOCK_MODEL_INFO: ModelInfo = {
     ...NN_SEEDS.map((nn) =>
       experimentRow({ exp_id: "4", model: "nn_v1", split: "val", ...nn }),
     ),
+    ...SWEEP_MAE.map((mae_h, index) =>
+      experimentRow({ exp_id: "8", model: "nn_v2_cnn", split: "val", seed: String(index), run_id: `sweep-${index}`, mae_h }),
+    ),
+    ...[0, 1].map((index) =>
+      experimentRow({ exp_id: "8", model: "nn_v2_cnn", split: "test", seed: String(index), run_id: `sweep-${index}`, mae_h: 6.4 + index / 10 }),
+    ),
+    experimentRow({ exp_id: "5", model: "nn_v2_cnn", split: "val", seed: "2026", run_id: "20261202-113851-nn_v1-s13", mae_h: 6.96, selected: true }),
+    experimentRow({ exp_id: "5", model: "nn_v2_cnn", split: "test", seed: "2026", run_id: "20261202-113851-nn_v1-s13", mae_h: 6.5, selected: true }),
+    experimentRow({ exp_id: "9", model: "nn_v2_cnn", split: "val", seed: "42", data_version: "v1_raw", mae_h: 7.1 }),
+    experimentRow({ exp_id: "10", model: "nn_v2_cnn", split: "val", seed: "42", data_version: "v2_without_mariadb", mae_h: 8.2 }),
   ],
 };

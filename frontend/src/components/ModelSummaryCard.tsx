@@ -3,6 +3,7 @@ import { formatHours, formatNumber, formatParams, formatPercent } from "../lib/f
 
 interface Props {
   info: ModelInfo;
+  isSelectedModel: boolean;
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -18,12 +19,17 @@ function hoursOrNa(value: number | null): string {
   return value === null ? "n/a" : formatHours(value);
 }
 
-export default function ModelSummaryCard({ info }: Props) {
+export default function ModelSummaryCard({ info, isSelectedModel }: Props) {
   const metrics = info.val_metrics;
   return (
     <section aria-labelledby="current-model-heading" className="rounded-lg border border-slate-200 bg-white p-5">
       <h2 id="current-model-heading" className="text-lg font-semibold">
         Current model
+        {isSelectedModel && (
+          <span className="ml-2 rounded-full bg-blue-100 px-2 py-0.5 align-middle text-xs font-medium text-blue-900">
+            Selected model
+          </span>
+        )}
       </h2>
       <p className="mt-1 text-sm text-slate-600">
         <span className="font-mono font-medium text-slate-900">{info.model}</span> · version{" "}

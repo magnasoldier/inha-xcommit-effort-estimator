@@ -5,7 +5,7 @@ import ExperimentTable from "../components/ExperimentTable";
 import HowItWorks from "../components/HowItWorks";
 import MaeChart from "../components/MaeChart";
 import ModelSummaryCard from "../components/ModelSummaryCard";
-import { summarizeExperiments, validationSummaries } from "../lib/experiments";
+import { isSelectedModel, summarizeAblations, summarizeExperiments, validationSummaries } from "../lib/experiments";
 
 function ModelSkeleton() {
   return (
@@ -57,6 +57,7 @@ export default function ModelPage() {
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
   const summaries = useMemo(() => (info ? summarizeExperiments(info.experiments) : []), [info]);
+  const ablations = useMemo(() => (info ? summarizeAblations(info.experiments) : []), [info]);
   const validation = useMemo(() => validationSummaries(summaries), [summaries]);
 
   if (error) return <ErrorState message={error} onRetry={retry} />;
@@ -64,9 +65,9 @@ export default function ModelPage() {
 
   return (
     <div className="space-y-6">
-      <ModelSummaryCard info={info} />
-      <ExperimentTable summaries={summaries} currentModel={info.model} />
-      <MaeChart summaries={validation} currentModel={info.model} />
+      <ModelSummaryCard info={info} isSelectedModel={isSelectedModel(info.run_id, info.experiments)} />
+      <ExperimentTable summaries={summaries} ablations={ablations} />
+      <MaeChart summaries={validation} />
       <HowItWorks />
     </div>
   );
