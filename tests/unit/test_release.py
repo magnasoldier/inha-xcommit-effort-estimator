@@ -89,9 +89,29 @@ def release_dir(tmp_path: Path) -> Path:
     return tmp_path / "artifacts" / "release"
 
 
+def write_log(path: Path, run: Path, splits: tuple[str, ...] = ("val", "test")) -> Path:
+    run_id = json.loads((run / "model_config.json").read_text())["run_id"]
+    lines = ["run_id,split,mae_h,mdae_h,coverage80"]
+    values = {"val": "6.9607,2.5718,0.8002", "test": "6.6585,2.5626,0.8150"}
+    lines += [f"{run_id},{split},{values[split]}" for split in splits]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
 def publish_run(run: Path, release_dir: Path, capsys: pytest.CaptureFixture) -> str:
+    log = write_log(release_dir.parent.parent / "log.csv", run)
     code = publish_artifacts.main(
-        ["--run", str(run), "--tag", TAG, "--release-dir", str(release_dir), "--dry-run"]
+        [
+            "--run",
+            str(run),
+            "--tag",
+            TAG,
+            "--release-dir",
+            str(release_dir),
+            "--log",
+            str(log),
+            "--dry-run",
+        ]
     )
     assert code == 0
     return capsys.readouterr().out
@@ -128,8 +148,29 @@ def test_publish_dry_run_writes_manifest_and_tarball(
         assert sorted(archive.getnames()) == sorted([*RELEASE_FILES, "MANIFEST.json"])
     assert f"gh release create {TAG} " in output
     assert "--title 'xCommit model model-test'" in output
-    assert "coverage80" in output
+    assert "coverage80 0.800" in output
+    assert "val MAE 6.96 h, MdAE 2.57 h" in output
+    assert "test MAE 6.66 h" in output
+    assert f"run {manifest['run_id']}, model {manifest['model']}" in output
     assert "dry run" in output
+
+
+def test_publish_refuses_log_without_test_row(
+    run_copy: Path, release_dir: Path, tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    log = write_log(tmp_path / "partial.csv", run_copy, ("val",))
+    code = publish_artifacts.main(
+        ["--run", str(run_copy), "--tag", TAG, "--release-dir", str(release_dir), "--log", str(log)]
+    )
+    assert code == 1
+    assert "no test row" in capsys.readouterr().err
+
+
+def test_release_folder_reports_the_tag_as_model_version(
+    run_copy: Path, release_dir: Path, capsys: pytest.CaptureFixture
+) -> None:
+    publish_run(run_copy, release_dir, capsys)
+    assert ModelPredictor.from_dir(release_dir).model_version == TAG
 
 
 def test_publish_clears_stale_files(run_copy: Path, release_dir: Path, capsys: pytest.CaptureFixture) -> None:

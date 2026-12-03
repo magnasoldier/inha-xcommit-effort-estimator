@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from backend.artifacts import ArtifactError
 from backend.examples import EXAMPLES
 from backend.model_info import DEFAULT_EXPERIMENTS_PATH, REPO_ROOT, build_model_info, load_experiments
 from backend.schemas import (
@@ -78,3 +79,10 @@ def create_demo_app() -> FastAPI:
     if (FRONTEND_DIST / "index.html").exists():
         app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="ui")
     return app
+
+
+def create_demo_app_or_exit() -> FastAPI:
+    try:
+        return create_demo_app()
+    except ArtifactError as error:
+        raise SystemExit(f"error: {error}") from error
