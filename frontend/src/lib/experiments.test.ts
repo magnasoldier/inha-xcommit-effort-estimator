@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { MOCK_MODEL_INFO } from "../api/mock";
 import type { ExperimentRow } from "../api/types";
-import { mean, populationStd, summarizeExperiments, validationSummaries } from "./experiments";
+import {
+  isSelectedModel,
+  mean,
+  populationStd,
+  summarizeAblations,
+  summarizeExperiments,
+  validationSummaries,
+} from "./experiments";
 
 function row(overrides: Partial<ExperimentRow>): ExperimentRow {
   return {
@@ -87,6 +94,71 @@ describe("summarizeExperiments", () => {
     const nn = summaries.find((summary) => summary.model === "nn_v1");
     expect(nn?.n).toBe(3);
     expect(nn?.maeMean).toBeCloseTo(7.7003, 3);
-    expect(validationSummaries(summaries).map((summary) => summary.expId)).toEqual(["1", "2", "3", "4"]);
+    expect(validationSummaries(summaries).map((summary) => summary.expId)).toEqual(["1", "2", "3", "4", "5", "8"]);
+  });
+
+  it("filters a sweep to the runs that also have a test row", () => {
+    const rows = [
+      row({ exp_id: "8", run_id: "a", mae_h: 6.0 }),
+      row({ exp_id: "8", run_id: "b", mae_h: 7.0 }),
+      row({ exp_id: "8", run_id: "c", mae_h: 9.0 }),
+      row({ exp_id: "8", run_id: "d", mae_h: 9.0 }),
+      row({ exp_id: "8", run_id: "a", split: "test", mae_h: 6.5 }),
+      row({ exp_id: "8", run_id: "b", split: "test", mae_h: 6.7 }),
+    ];
+    const summaries = summarizeExperiments(rows);
+    const val = summaries.find((summary) => summary.split === "val");
+    expect(val?.n).toBe(2);
+    expect(val?.maeMean).toBe(6.5);
+    expect(summaries.find((summary) => summary.split === "test")?.n).toBe(2);
+  });
+
+  it("keeps all val rows of an experiment without test rows", () => {
+    const rows = [row({ exp_id: "2", run_id: "a", mae_h: 6 }), row({ exp_id: "2", run_id: "b", mae_h: 8 })];
+    const [summary] = summarizeExperiments(rows);
+    expect(summary.n).toBe(2);
+    expect(summary.maeMean).toBe(7);
+  });
+
+  it("excludes source ablations from summaries and lists them separately", () => {
+    const rows = [
+      row({ exp_id: "5", run_id: "x", mae_h: 7 }),
+      row({ exp_id: "10", run_id: "m1", data_version: "v2_without_mariadb", mae_h: 8 }),
+      row({ exp_id: "10", run_id: "m2", data_version: "v2_without_mariadb", mae_h: 9 }),
+      row({ exp_id: "10", run_id: "a1", data_version: "v2_without_apache", mae_h: 6 }),
+    ];
+    const summaries = summarizeExperiments(rows);
+    expect(summaries).toHaveLength(1);
+    expect(validationSummaries(summaries)).toHaveLength(1);
+    expect(summarizeAblations(rows)).toEqual([
+      { heldOutSource: "apache", n: 1, maeMean: 6 },
+      { heldOutSource: "mariadb", n: 2, maeMean: 8.5 },
+    ]);
+  });
+
+  it("tags the v1_raw data ablation and keeps it out of the chart", () => {
+    const rows = [row({ exp_id: "9", data_version: "v1_raw", mae_h: 7 }), row({ exp_id: "5", mae_h: 6 })];
+    const summaries = summarizeExperiments(rows);
+    expect(summaries.find((summary) => summary.expId === "9")?.isDataAblation).toBe(true);
+    expect(summaries.find((summary) => summary.expId === "5")?.isDataAblation).toBe(false);
+    expect(validationSummaries(summaries).map((summary) => summary.expId)).toEqual(["5"]);
+  });
+
+  it("propagates selection from any row of the group", () => {
+    const rows = [
+      row({ exp_id: "5", run_id: "a", mae_h: 7 }),
+      row({ exp_id: "5", run_id: "b", mae_h: 7, selected: true }),
+    ];
+    expect(summarizeExperiments(rows)[0].selected).toBe(true);
+  });
+});
+
+describe("isSelectedModel", () => {
+  const rows = [row({ run_id: "a", selected: true }), row({ run_id: "b" })];
+
+  it("matches the loaded run against selected rows only", () => {
+    expect(isSelectedModel("a", rows)).toBe(true);
+    expect(isSelectedModel("b", rows)).toBe(false);
+    expect(isSelectedModel(null, rows)).toBe(false);
   });
 });
