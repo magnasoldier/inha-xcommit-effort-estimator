@@ -93,10 +93,12 @@ function keepTestedRunsOnly(rows: ExperimentRow[]): ExperimentRow[] {
     if (runs) runs.add(row.run_id);
     else testedRunsByExp.set(row.exp_id, new Set([row.run_id]));
   }
-  return rows.filter((row) => {
-    const testedRuns = testedRunsByExp.get(row.exp_id);
-    return row.split !== "val" || !testedRuns || testedRuns.has(row.run_id);
-  });
+  const matchesTestedRun = (row: ExperimentRow): boolean =>
+    row.split === "val" && (testedRunsByExp.get(row.exp_id)?.has(row.run_id) ?? false);
+  const expsWithMatches = new Set(rows.filter(matchesTestedRun).map((row) => row.exp_id));
+  return rows.filter(
+    (row) => row.split !== "val" || !expsWithMatches.has(row.exp_id) || matchesTestedRun(row),
+  );
 }
 
 function groupRows(rows: ExperimentRow[], keyOf: (row: ExperimentRow) => string): ExperimentRow[][] {

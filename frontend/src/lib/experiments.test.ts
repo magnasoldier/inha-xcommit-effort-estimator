@@ -120,6 +120,14 @@ describe("summarizeExperiments", () => {
     expect(summary.maeMean).toBe(7);
   });
 
+  it("keeps all val rows when test rows carry different run ids", () => {
+    const rows = [
+      row({ exp_id: "1", run_id: "median-val", mae_h: 7 }),
+      row({ exp_id: "1", run_id: "median-test", split: "test", mae_h: 6 }),
+    ];
+    expect(summarizeExperiments(rows).find((summary) => summary.split === "val")?.n).toBe(1);
+  });
+
   it("excludes source ablations from summaries and lists them separately", () => {
     const rows = [
       row({ exp_id: "5", run_id: "x", mae_h: 7 }),
