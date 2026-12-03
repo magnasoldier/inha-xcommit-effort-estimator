@@ -20,7 +20,7 @@ public Jira issues ──► data pipeline ──► PyTorch model ──► Fas
 
 ## Quick start
 
-Requirements: Python 3.11 or 3.12, Node.js 22, `make`. On macOS, LightGBM needs OpenMP: `brew install libomp`.
+Requirements: Python 3.11 or 3.12, Node.js 22, `make`. Training baselines on macOS needs `brew install libomp`.
 
 ```bash
 git clone https://github.com/magnasoldier/xcommit-effort-estimator.git
@@ -30,18 +30,13 @@ make download-model    # released model into artifacts/release
 make demo              # open http://localhost:8000
 ```
 
+The download fetches release `model-v1.0`; if port 8000 is taken, run `make demo PORT=8001`.
 The download needs a GitHub token (`GH_TOKEN=... make download-model`) or a `gh auth login` session ([details](docs/deployment.md)).
 A model trained with `make train` can be served with `make demo ARTIFACT_DIR=artifacts/runs/<run folder>`.
 
-## Rebuild the data
-
-```bash
-python -m data_pipeline.build --version v2
-```
-
 ## Results
 
-Held-out test set; MAE in hours, lower is better. No model has been selected yet.
+Held-out test set; MAE in hours, lower is better.
 
 | Approach | MAE (h) | Tier F1 |
 |---|---|---|
@@ -49,9 +44,9 @@ Held-out test set; MAE in hours, lower is better. No model has been selected yet
 | TF-IDF + Ridge | 6.53 | 0.202 |
 | TF-IDF + LightGBM | 6.48 | 0.218 |
 | Own neural network (NN v1, mean ± std over 3 seeds) | 7.31 ± 0.10 | 0.238 ± 0.021 |
-| Own neural network (NN v2 CNN, mean ± std over 3 seeds) | 6.66 ± 0.01 | 0.211 ± 0.003 |
+| Own neural network (NN v2 CNN, selected; mean ± std over 3 seeds) | 6.66 ± 0.01 | 0.211 ± 0.003 |
 
-Full comparison and analysis: [docs/experiments.md](docs/experiments.md).
+The CNN was selected on validation MAE by a rule fixed in advance; the baselines are references. Full comparison and analysis: [docs/experiments.md](docs/experiments.md).
 
 ## Repository
 
@@ -65,7 +60,7 @@ Full comparison and analysis: [docs/experiments.md](docs/experiments.md).
 | `tests/` | unit tests |
 | `docs/` | data report, experiments, reused components |
 
-Reproducing data collection and training: [docs/data_report.md](docs/data_report.md), [docs/experiments.md](docs/experiments.md).
+Rebuild the data with `python -m data_pipeline.build --version v2`. Reproducing data collection and training: [docs/data_report.md](docs/data_report.md), [docs/experiments.md](docs/experiments.md).
 Third-party libraries and data sources: [docs/REUSE_DISCLOSURE.md](docs/REUSE_DISCLOSURE.md).
 
 ## Team
