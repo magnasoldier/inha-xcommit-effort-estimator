@@ -22,6 +22,9 @@ public Jira issues ──► data pipeline ──► PyTorch model ──► Fas
 
 Requirements: Python 3.11 or 3.12, Node.js 22, `make`. Training baselines on macOS needs `brew install libomp`.
 
+The repository is private: sign in first with `gh auth login` (answer yes to authenticating Git with GitHub credentials).
+Alternatively clone with `gh repo clone magnasoldier/xcommit-effort-estimator`.
+
 ```bash
 git clone https://github.com/magnasoldier/xcommit-effort-estimator.git
 cd xcommit-effort-estimator
