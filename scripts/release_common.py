@@ -12,7 +12,7 @@ RELEASE_FILES = (
     "train_log.csv",
 )
 MANIFEST_NAME = "MANIFEST.json"
-REPO = "magnasoldier/xcommit-effort-estimator"
+REPO = "magnasoldier/inha-xcommit-effort-estimator"
 HASH_CHUNK_BYTES = 1 << 20
 TOKEN_ENV_NAMES = ("GH_TOKEN", "GITHUB_TOKEN")
 GH_TOKEN_TIMEOUT_SECONDS = 10

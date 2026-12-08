@@ -124,7 +124,7 @@ def test_release_excludes_raw_text_files() -> None:
 def test_names_and_urls() -> None:
     assert tarball_name("model-v1.0") == "xcommit-model-model-v1.0.tar.gz"
     assert asset_url("model-v1.0").startswith(
-        "https://github.com/magnasoldier/xcommit-effort-estimator/releases/download/model-v1.0/"
+        "https://github.com/magnasoldier/inha-xcommit-effort-estimator/releases/download/model-v1.0/"
     )
 
 
